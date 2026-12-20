@@ -1,6 +1,5 @@
 {
   "name": "VibeVerse",
-  "description": "One camera. Every aesthetic. A creative camera, beauty, filter, and photo-video editing studio built for real-time visual expression.",
-  "requestFramePermissions": ["camera", "microphone"],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "description": "Imported from GitHub repository luizsilva108165-cpu/VibeVerse.",
+  "requestFramePermissions": []
 }
