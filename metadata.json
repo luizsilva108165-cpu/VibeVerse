@@ -1,5 +1,6 @@
 {
   "name": "VibeVerse",
-  "description": "Imported from GitHub repository luizsilva108165-cpu/VibeVerse.",
-  "requestFramePermissions": []
+  "description": "Uma câmera. Toda estética. Câmera criativa em tempo real com processamento WebGL, simulações digitais, beleza sutil e estúdio de edição privado.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "capabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
