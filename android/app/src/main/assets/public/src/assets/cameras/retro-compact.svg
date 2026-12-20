@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 280" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="72%">
+      <stop offset="0%" stop-color="#30343C"/>
+      <stop offset="55%" stop-color="#15181D"/>
+      <stop offset="100%" stop-color="#090A0D"/>
+    </radialGradient>
+    <linearGradient id="shell" x1="56" y1="74" x2="304" y2="206" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3A3F47"/>
+      <stop offset="48%" stop-color="#20242A"/>
+      <stop offset="100%" stop-color="#111317"/>
+    </linearGradient>
+    <linearGradient id="door" x1="210" y1="76" x2="302" y2="204" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A6ACB5"/>
+      <stop offset="55%" stop-color="#757B84"/>
+      <stop offset="100%" stop-color="#4A4F57"/>
+    </linearGradient>
+    <radialGradient id="lens" cx="36%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#606D7E"/>
+      <stop offset="32%" stop-color="#191F28"/>
+      <stop offset="100%" stop-color="#050608"/>
+    </radialGradient>
+  </defs>
+  <rect width="360" height="280" fill="url(#bg)"/>
+  <ellipse cx="180" cy="224" rx="122" ry="14" fill="#000" opacity="0.52"/>
+  <!-- Top recessed shutter button -->
+  <rect x="86" y="66" width="38" height="10" rx="5" fill="#AEB3BC" stroke="#2D3138" stroke-width="1"/>
+  <!-- Main matte retro point-and-shoot rounded shell -->
+  <rect x="56" y="74" width="248" height="132" rx="30" fill="url(#shell)" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+  <!-- Classic sliding metallic clamshell barrier (partially opened on right) -->
+  <path d="M222 75 H274 A29 29 0 0 1 303 104 V176 A29 29 0 0 1 274 205 H222 V75 Z" fill="url(#door)" stroke="rgba(255,255,255,0.38)" stroke-width="1.2"/>
+  <rect x="238" y="102" width="3.5" height="76" rx="1.75" fill="#1C2026" opacity="0.38"/>
+  <rect x="248" y="102" width="3.5" height="76" rx="1.75" fill="#1C2026" opacity="0.28"/>
+  <!-- Flash pill window -->
+  <rect x="84" y="92" width="44" height="18" rx="9" fill="#13161B" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <rect x="89" y="95.5" width="34" height="11" rx="5.5" fill="#ECEDF0"/>
+  <!-- Circular viewfinder & sensor -->
+  <rect x="148" y="92" width="30" height="18" rx="5" fill="#0E1014" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+  <rect x="152" y="95.5" width="22" height="11" rx="3" fill="#2A313C"/>
+  <circle cx="198" cy="101" r="4" fill="#171A1F" stroke="rgba(255,255,255,0.24)" stroke-width="0.9"/>
+  <circle cx="198" cy="101" r="1.8" fill="#E6E9EF" opacity="0.72"/>
+  <!-- Compact central-left lens ring -->
+  <circle cx="152" cy="150" r="39" fill="#14171B" stroke="rgba(255,255,255,0.26)" stroke-width="1.6"/>
+  <circle cx="152" cy="150" r="32" fill="#262A31" stroke="rgba(220,224,230,0.4)" stroke-width="1.4"/>
+  <circle cx="152" cy="150" r="24" fill="#0B0D11"/>
+  <circle cx="152" cy="150" r="18" fill="url(#lens)" stroke="rgba(255,255,255,0.16)" stroke-width="0.9"/>
+  <circle cx="152" cy="150" r="7" fill="#050608"/>
+  <circle cx="145" cy="143" r="3" fill="#FFFFFF" opacity="0.58"/>
+  <!-- Subtle front status LCD line -->
+  <rect x="78" y="136" width="20" height="28" rx="4" fill="#121418" stroke="rgba(255,255,255,0.14)" stroke-width="0.9"/>
+  <rect x="82" y="142" width="12" height="3" rx="1" fill="#C4C8CE" opacity="0.45"/>
+  <rect x="82" y="149" width="8" height="3" rx="1" fill="#C4C8CE" opacity="0.3"/>
+</svg>

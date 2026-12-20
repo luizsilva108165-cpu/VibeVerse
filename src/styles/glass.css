@@ -1,0 +1,235 @@
+/* Layered dark glassmorphism system for VibeVerse UI chrome.
+   IMPORTANT: Never apply blur to live camera feeds, photo previews, or exported media. */
+
+.glass-subtle {
+  background: rgba(17, 19, 23, 0.56);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.glass-panel {
+  background: rgba(255, 255, 255, 0.055);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 36px rgba(0, 0, 0, 0.36);
+}
+
+.glass-chrome {
+  background: rgba(12, 13, 16, 0.72);
+  backdrop-filter: blur(28px) saturate(145%);
+  -webkit-backdrop-filter: blur(28px) saturate(145%);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.glass-strong {
+  background: rgba(17, 19, 23, 0.82);
+  backdrop-filter: blur(32px) saturate(150%);
+  -webkit-backdrop-filter: blur(32px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 20px 56px rgba(0, 0, 0, 0.56);
+}
+
+.glass-card {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.065) 0%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 10px 30px rgba(0, 0, 0, 0.32);
+}
+
+.glass-button {
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #F0F1F3;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 140ms ease;
+}
+
+.glass-button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.glass-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.glass-button-active {
+  background: rgba(240, 241, 243, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  color: #08090B;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.glass-button-active:hover:not(:disabled) {
+  background: #FFFFFF;
+}
+
+/* Fallback for browsers without backdrop-filter support */
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-subtle {
+    background: rgba(17, 19, 23, 0.9);
+  }
+  .glass-panel {
+    background: rgba(27, 30, 35, 0.92);
+  }
+  .glass-chrome {
+    background: rgba(12, 13, 16, 0.96);
+  }
+  .glass-strong {
+    background: rgba(17, 19, 23, 0.97);
+  }
+  .glass-card {
+    background: rgba(27, 30, 35, 0.94);
+  }
+  .glass-button {
+    background: rgba(41, 45, 51, 0.92);
+  }
+}
+
+/* Apple Music-inspired progressive frosted-glass blur for overlaid image cards.
+   No dark gradient or solid dark rectangle: blur ramps smoothly from crisp top
+   to deep frosted glass strictly behind the lower text region. */
+.vv-progressive-frost {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+
+.vv-frost-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.vv-frost-1 {
+  backdrop-filter: blur(2.5px) saturate(120%);
+  -webkit-backdrop-filter: blur(2.5px) saturate(120%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 1) 24%, rgba(0, 0, 0, 1) 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 1) 24%, rgba(0, 0, 0, 1) 100%);
+}
+
+.vv-frost-2 {
+  backdrop-filter: blur(7px) saturate(132%);
+  -webkit-backdrop-filter: blur(7px) saturate(132%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 18%, rgba(0, 0, 0, 1) 46%, rgba(0, 0, 0, 1) 100%);
+  mask-image: linear-gradient(to bottom, transparent 18%, rgba(0, 0, 0, 1) 46%, rgba(0, 0, 0, 1) 100%);
+}
+
+.vv-frost-3 {
+  backdrop-filter: blur(15px) saturate(142%);
+  -webkit-backdrop-filter: blur(15px) saturate(142%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 36%, rgba(0, 0, 0, 1) 68%, rgba(0, 0, 0, 1) 100%);
+  mask-image: linear-gradient(to bottom, transparent 36%, rgba(0, 0, 0, 1) 68%, rgba(0, 0, 0, 1) 100%);
+}
+
+.vv-frost-4 {
+  backdrop-filter: blur(28px) saturate(155%);
+  -webkit-backdrop-filter: blur(28px) saturate(155%);
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0) 40%, rgba(255, 255, 255, 0.055) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 54%, rgba(0, 0, 0, 1) 88%, rgba(0, 0, 0, 1) 100%);
+  mask-image: linear-gradient(to bottom, transparent 54%, rgba(0, 0, 0, 1) 88%, rgba(0, 0, 0, 1) 100%);
+}
+
+.vv-frost-text {
+  text-shadow:
+    0 1px 12px rgba(0, 0, 0, 0.48),
+    0 0 2px rgba(0, 0, 0, 0.28);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .vv-frost-4 {
+    background: rgba(17, 19, 23, 0.65);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 10%, rgba(0, 0, 0, 1) 70%);
+    mask-image: linear-gradient(to bottom, transparent 10%, rgba(0, 0, 0, 1) 70%);
+  }
+}
+
+/* Optional global "Frosted Blur Effect" OFF state.
+   Removes decorative frosted blur from cards, panels, overlays, and image cards
+   while replacing glass surfaces with clean solid/translucent dark graphite.
+   CRITICAL: Never affects [data-camera-preserved="true"] (live camera background,
+   sharp viewfinder, fixed controls, and camera screen composition). */
+html[data-frosted-blur="off"] .glass-subtle:not([data-camera-preserved="true"] *) {
+  background: rgba(17, 19, 23, 0.92);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-frosted-blur="off"] .glass-panel:not([data-camera-preserved="true"] *) {
+  background: rgba(23, 26, 31, 0.96);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-frosted-blur="off"] .glass-chrome:not([data-camera-preserved="true"]):not([data-camera-preserved="true"] *) {
+  background: rgba(12, 13, 16, 0.98);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-frosted-blur="off"] .glass-strong:not([data-camera-preserved="true"] *) {
+  background: rgba(17, 19, 23, 0.98);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-frosted-blur="off"] .glass-card:not([data-camera-preserved="true"] *) {
+  background: #14171C;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-frosted-blur="off"] .glass-button:not([data-camera-preserved="true"] *) {
+  background: rgba(34, 38, 44, 0.96);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-frosted-blur="off"] .glass-button:not([data-camera-preserved="true"] *):hover:not(:disabled) {
+  background: rgba(48, 53, 61, 0.98);
+}
+
+/* Remove decorative Tailwind backdrop-blur utilities outside the live camera screen */
+html[data-frosted-blur="off"] [class*="backdrop-blur"]:not([data-camera-preserved="true"]):not([data-camera-preserved="true"] *) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Display underlying images crisply on image cards with zero frosted blur */
+html[data-frosted-blur="off"] .vv-progressive-frost,
+html[data-frosted-blur="off"] .vv-frost-layer {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: transparent;
+  opacity: 0;
+}
+
+html[data-frosted-blur="off"] .vv-frost-text {
+  text-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.92),
+    0 2px 14px rgba(0, 0, 0, 0.78);
+}
+
+

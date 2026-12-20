@@ -1,0 +1,167 @@
+name: Build iOS (VibeVerse)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "public/**"
+      - "ios/**"
+      - "capacitor.config.ts"
+      - "package.json"
+      - ".github/workflows/build-ios.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "public/**"
+      - "ios/**"
+      - "capacitor.config.ts"
+      - "package.json"
+      - ".github/workflows/build-ios.yml"
+  workflow_dispatch:
+    inputs:
+      create_signed_archive:
+        description: "Attempt signed Release archive (requires Apple Developer secrets configured)"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  # Job 1: Unsigned iOS Simulator build validation.
+  # Runs without any Apple Developer certificate or provisioning profile.
+  validate-ios-unsigned:
+    name: Unsigned iOS Simulator Build Check
+    runs-on: macos-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install JavaScript dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Type-check TypeScript
+        run: npx tsc --noEmit
+
+      - name: Build web assets
+        run: npm run build
+
+      - name: Ensure Android APK is excluded from iOS bundle
+        run: rm -f dist/VibeVerse.apk
+
+      - name: Sync Capacitor iOS project
+        run: npx cap sync ios
+
+      - name: Build unsigned iOS Simulator app (Xcode)
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+  # Job 2: Optional signed Release archive / IPA preparation.
+  # Strictly skipped unless manually triggered AND all required Apple Developer
+  # secrets are configured in GitHub repository settings.
+  archive-ios-signed:
+    name: Signed Release Archive (Optional)
+    needs: validate-ios-unsigned
+    if: github.event_name == 'workflow_dispatch' && inputs.create_signed_archive == true
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Verify Apple signing secrets exist
+        id: check_secrets
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE_P12_BASE64" ] || \
+             [ -z "$APPLE_CERTIFICATE_PASSWORD" ] || \
+             [ -z "$APPLE_PROVISIONING_PROFILE_BASE64" ] || \
+             [ -z "$APPLE_TEAM_ID" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signed iOS archive skipped — configure APPLE_CERTIFICATE_P12_BASE64, APPLE_CERTIFICATE_PASSWORD, APPLE_PROVISIONING_PROFILE_BASE64, and APPLE_TEAM_ID in GitHub Actions Secrets."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies and sync iOS
+        if: steps.check_secrets.outputs.ready == 'true'
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+          rm -f dist/VibeVerse.apk
+          npx cap sync ios
+
+      - name: Import signing certificate and provisioning profile
+        if: steps.check_secrets.outputs.ready == 'true'
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          CERT_PATH="$RUNNER_TEMP/certificate.p12"
+          PROFILE_PATH="$RUNNER_TEMP/profile.mobileprovision"
+
+          echo "$APPLE_CERTIFICATE_P12_BASE64" | base64 --decode > "$CERT_PATH"
+          echo "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/vibeverse.mobileprovision"
+
+      - name: Archive Release build
+        if: steps.check_secrets.outputs.ready == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$RUNNER_TEMP/VibeVerse.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            archive
+
+      - name: Upload xcarchive artifact
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeVerse-iOS-xcarchive
+          path: ${{ runner.temp }}/VibeVerse.xcarchive
+          retention-days: 7

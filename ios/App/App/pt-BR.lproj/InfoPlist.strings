@@ -1,0 +1,5 @@
+"CFBundleDisplayName" = "VibeVerse";
+"NSCameraUsageDescription" = "O VibeVerse usa a câmera para capturar fotos, gravar vídeos e aplicar filtros e efeitos de RA em tempo real localmente no seu dispositivo.";
+"NSMicrophoneUsageDescription" = "O VibeVerse usa o microfone para gravar áudio junto com os seus vídeos.";
+"NSPhotoLibraryUsageDescription" = "O VibeVerse acessa sua fototeca para que você possa importar, editar e visualizar fotos e vídeos no aplicativo.";
+"NSPhotoLibraryAddUsageDescription" = "O VibeVerse salva diretamente na sua fototeca as fotos e os vídeos capturados ou exportados.";

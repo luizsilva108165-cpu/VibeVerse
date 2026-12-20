@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 280" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="72%">
+      <stop offset="0%" stop-color="#34383F"/>
+      <stop offset="55%" stop-color="#171A1F"/>
+      <stop offset="100%" stop-color="#090B0E"/>
+    </radialGradient>
+    <linearGradient id="metal" x1="58" y1="74" x2="302" y2="206" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E5E7EB"/>
+      <stop offset="28%" stop-color="#B8BDC5"/>
+      <stop offset="58%" stop-color="#D4D7DC"/>
+      <stop offset="85%" stop-color="#8B9099"/>
+      <stop offset="100%" stop-color="#646972"/>
+    </linearGradient>
+    <linearGradient id="chromeRing" x1="150" y1="100" x2="245" y2="195" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F7F8FA"/>
+      <stop offset="40%" stop-color="#7D838D"/>
+      <stop offset="72%" stop-color="#E6E8EC"/>
+      <stop offset="100%" stop-color="#4A4F57"/>
+    </linearGradient>
+    <radialGradient id="lens" cx="38%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#6D7A8C"/>
+      <stop offset="30%" stop-color="#1A2029"/>
+      <stop offset="70%" stop-color="#080A0D"/>
+      <stop offset="100%" stop-color="#040506"/>
+    </radialGradient>
+    <linearGradient id="accentStrip" x1="58" y1="74" x2="58" y2="206" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2D323A"/>
+      <stop offset="100%" stop-color="#121418"/>
+    </linearGradient>
+  </defs>
+  <rect width="360" height="280" fill="url(#bg)"/>
+  <ellipse cx="180" cy="222" rx="122" ry="14" fill="#000" opacity="0.5"/>
+  <!-- Top shutter & power buttons -->
+  <rect x="234" y="64" width="34" height="10" rx="5" fill="#D5D8DE" stroke="#5A5F67" stroke-width="1"/>
+  <rect x="206" y="66" width="16" height="8" rx="4" fill="#7D838D"/>
+  <!-- Wrist strap lug -->
+  <path d="M300 118 C312 118 312 142 300 142" stroke="#C4C8CE" stroke-width="4" stroke-linecap="round"/>
+  <!-- Main brushed-silver Y2K compact body -->
+  <rect x="58" y="72" width="244" height="136" rx="22" fill="url(#metal)" stroke="rgba(255,255,255,0.65)" stroke-width="1.4"/>
+  <!-- Brushed metallic sheen band -->
+  <rect x="59" y="73" width="242" height="134" rx="21" fill="none" stroke="rgba(0,0,0,0.22)" stroke-width="1"/>
+  <!-- Left dark anodized grip strip -->
+  <path d="M80 73 H108 V207 H80 A21 21 0 0 1 59 186 V94 A21 21 0 0 1 80 73 Z" fill="url(#accentStrip)"/>
+  <line x1="108" y1="74" x2="108" y2="206" stroke="rgba(255,255,255,0.4)" stroke-width="1"/>
+  <!-- Sleek rectangular flash -->
+  <rect x="128" y="88" width="44" height="18" rx="4" fill="#1C2026" stroke="rgba(255,255,255,0.55)" stroke-width="1"/>
+  <rect x="131" y="91" width="38" height="12" rx="2.5" fill="#EFF1F5"/>
+  <path d="M138 91v12M145 91v12M152 91v12M159 91v12" stroke="#9096A0" stroke-opacity="0.35" stroke-width="1"/>
+  <!-- Tiny optical viewfinder -->
+  <rect x="250" y="88" width="28" height="18" rx="4" fill="#111317" stroke="rgba(255,255,255,0.4)" stroke-width="1"/>
+  <rect x="254" y="92" width="20" height="10" rx="2" fill="#2A313C"/>
+  <!-- Assist lamp dot -->
+  <circle cx="234" cy="97" r="4" fill="#1A1D22" stroke="rgba(255,255,255,0.4)" stroke-width="0.9"/>
+  <circle cx="234" cy="97" r="1.8" fill="#E6E9EF" opacity="0.8"/>
+  <!-- Telescoping chrome zoom barrel -->
+  <circle cx="198" cy="146" r="48" fill="#242830" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/>
+  <circle cx="198" cy="146" r="43" fill="url(#chromeRing)"/>
+  <circle cx="198" cy="146" r="36" fill="#15181D" stroke="rgba(255,255,255,0.28)" stroke-width="1"/>
+  <circle cx="198" cy="146" r="31" fill="url(#chromeRing)"/>
+  <circle cx="198" cy="146" r="24" fill="#0B0D11" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+  <circle cx="198" cy="146" r="18" fill="url(#lens)"/>
+  <circle cx="198" cy="146" r="7.5" fill="#050608" stroke="rgba(200,208,220,0.35)" stroke-width="0.9"/>
+  <circle cx="190" cy="138" r="3.4" fill="#FFFFFF" opacity="0.65"/>
+  <circle cx="204" cy="153" r="1.8" fill="#9BB5D1" opacity="0.5"/>
+  <!-- Subtle grip engraving lines -->
+  <rect x="74" y="102" width="3" height="76" rx="1.5" fill="rgba(255,255,255,0.16)"/>
+  <rect x="82" y="102" width="3" height="76" rx="1.5" fill="rgba(255,255,255,0.12)"/>
+</svg>

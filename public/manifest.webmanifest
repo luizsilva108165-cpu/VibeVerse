@@ -1,0 +1,17 @@
+{
+  "name": "VibeVerse",
+  "short_name": "VibeVerse",
+  "description": "Uma câmera. Toda estética.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#08090B",
+  "theme_color": "#08090B",
+  "icons": [
+    {
+      "src": "/assets/aistudio/Gemini_Generated_Image_0aa2ee479241190b_bb7fd6e4.jpeg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

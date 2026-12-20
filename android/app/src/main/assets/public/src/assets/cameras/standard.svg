@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 280" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#292D33"/>
+      <stop offset="55%" stop-color="#14171C"/>
+      <stop offset="100%" stop-color="#0A0C0F"/>
+    </radialGradient>
+    <linearGradient id="body" x1="115" y1="30" x2="245" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#353A42"/>
+      <stop offset="45%" stop-color="#1D2127"/>
+      <stop offset="100%" stop-color="#111317"/>
+    </linearGradient>
+    <linearGradient id="island" x1="125" y1="45" x2="220" y2="145" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#23272E"/>
+      <stop offset="100%" stop-color="#0F1115"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E2E5EA"/>
+      <stop offset="45%" stop-color="#767C85"/>
+      <stop offset="100%" stop-color="#C4C8CE"/>
+    </linearGradient>
+    <radialGradient id="glass" cx="38%" cy="34%" r="65%">
+      <stop offset="0%" stop-color="#586372"/>
+      <stop offset="30%" stop-color="#1A2029"/>
+      <stop offset="70%" stop-color="#0A0C10"/>
+      <stop offset="100%" stop-color="#050608"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="44%" r="46%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="360" height="280" fill="url(#bg)"/>
+  <ellipse cx="180" cy="236" rx="88" ry="14" fill="#000" opacity="0.5"/>
+  <circle cx="180" cy="112" r="95" fill="url(#glow)"/>
+  <!-- Modern smartphone camera body -->
+  <rect x="116" y="28" width="128" height="214" rx="28" fill="url(#body)" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+  <rect x="120" y="32" width="120" height="206" rx="25" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+  <!-- Side buttons -->
+  <rect x="113" y="76" width="3" height="22" rx="1.5" fill="#555A62"/>
+  <rect x="113" y="106" width="3" height="32" rx="1.5" fill="#464B53"/>
+  <rect x="244" y="88" width="3" height="34" rx="1.5" fill="#555A62"/>
+  <!-- Camera module island -->
+  <rect x="128" y="42" width="76" height="106" rx="20" fill="url(#island)" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <!-- Top Main Lens -->
+  <circle cx="166" cy="70" r="20" fill="#0B0D10" stroke="url(#ring)" stroke-width="2.4"/>
+  <circle cx="166" cy="70" r="14" fill="url(#glass)" stroke="rgba(255,255,255,0.12)" stroke-width="0.9"/>
+  <circle cx="166" cy="70" r="6.5" fill="#050608" stroke="rgba(196,200,206,0.28)" stroke-width="0.8"/>
+  <circle cx="160" cy="64" r="3" fill="#E8EBF0" opacity="0.55"/>
+  <circle cx="171" cy="75" r="1.4" fill="#9BB3CC" opacity="0.45"/>
+  <!-- Bottom Secondary Lens -->
+  <circle cx="166" cy="120" r="20" fill="#0B0D10" stroke="url(#ring)" stroke-width="2.4"/>
+  <circle cx="166" cy="120" r="14" fill="url(#glass)" stroke="rgba(255,255,255,0.12)" stroke-width="0.9"/>
+  <circle cx="166" cy="120" r="6.5" fill="#050608" stroke="rgba(196,200,206,0.28)" stroke-width="0.8"/>
+  <circle cx="160" cy="114" r="3" fill="#E8EBF0" opacity="0.5"/>
+  <circle cx="171" cy="125" r="1.4" fill="#9BB3CC" opacity="0.4"/>
+  <!-- Flash & Sensor dots -->
+  <circle cx="192" cy="95" r="6.5" fill="#D9DCE2" opacity="0.88" stroke="#6E737B" stroke-width="1"/>
+  <circle cx="192" cy="95" r="3.5" fill="#FFFDF5" opacity="0.7"/>
+  <circle cx="192" cy="70" r="2.2" fill="#0E1115" stroke="rgba(255,255,255,0.2)" stroke-width="0.6"/>
+  <!-- Subtle glass diagonal sheen -->
+  <path d="M138 30 L218 30 L166 240 L122 240 Z" fill="#FFFFFF" opacity="0.025"/>
+  <!-- Minimal rear badge mark (no brand logo) -->
+  <circle cx="180" cy="190" r="7" stroke="rgba(240,241,243,0.16)" stroke-width="1.2"/>
+  <circle cx="180" cy="190" r="2" fill="rgba(240,241,243,0.18)"/>
+</svg>

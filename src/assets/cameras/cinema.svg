@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 280" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="72%">
+      <stop offset="0%" stop-color="#2B2F36"/>
+      <stop offset="55%" stop-color="#13151A"/>
+      <stop offset="100%" stop-color="#07080B"/>
+    </radialGradient>
+    <linearGradient id="rig" x1="146" y1="88" x2="292" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#353941"/>
+      <stop offset="52%" stop-color="#1A1D22"/>
+      <stop offset="100%" stop-color="#0E1014"/>
+    </linearGradient>
+    <linearGradient id="matte" x1="48" y1="84" x2="108" y2="206" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#23272D"/>
+      <stop offset="100%" stop-color="#0D0F13"/>
+    </linearGradient>
+  </defs>
+  <rect width="360" height="280" fill="url(#bg)"/>
+  <ellipse cx="182" cy="236" rx="126" ry="13" fill="#000" opacity="0.58"/>
+  <!-- Top cinema carrying handle -->
+  <path d="M178 90 V62 H284 C290 62 294 66 294 72 V78 H194 V90 H178 Z" fill="#2A2E35" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
+  <rect x="206" y="67" width="66" height="6" rx="3" fill="#0E1014"/>
+  <!-- Dual bottom support rails (rods) -->
+  <rect x="66" y="210" width="224" height="7" rx="3" fill="#6F747D" stroke="rgba(255,255,255,0.25)" stroke-width="0.9"/>
+  <rect x="148" y="206" width="128" height="14" rx="3" fill="#1E2126" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <!-- Main modular cinema camera body -->
+  <rect x="158" y="90" width="134" height="112" rx="10" fill="url(#rig)" stroke="rgba(255,255,255,0.2)" stroke-width="1.4"/>
+  <!-- Side cheese-plate mounting holes -->
+  <g fill="#0A0C0F" stroke="rgba(255,255,255,0.18)" stroke-width="0.8">
+    <circle cx="204" cy="108" r="3"/><circle cx="220" cy="108" r="3"/><circle cx="236" cy="108" r="3"/><circle cx="252" cy="108" r="3"/><circle cx="268" cy="108" r="3"/>
+    <circle cx="204" cy="184" r="3"/><circle cx="220" cy="184" r="3"/><circle cx="236" cy="184" r="3"/><circle cx="252" cy="184" r="3"/><circle cx="268" cy="184" r="3"/>
+  </g>
+  <!-- Recessed ventilation louvers & control panel -->
+  <rect x="192" y="124" width="84" height="46" rx="6" fill="#111317" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+  <path d="M202 136h38M202 144h38M202 152h38M202 160h38" stroke="#2D323A" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="258" cy="138" r="6" fill="#2A2E35" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <rect x="252" y="152" width="12" height="8" rx="2" fill="#E0E3E8" opacity="0.72"/>
+  <!-- Rear V-mount battery block -->
+  <rect x="292" y="102" width="22" height="88" rx="5" fill="#1D2026" stroke="rgba(255,255,255,0.16)" stroke-width="1.2"/>
+  <!-- Cinema prime lens with geared follow-focus rings -->
+  <rect x="98" y="114" width="60" height="64" rx="4" fill="#181B20" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/>
+  <path d="M112 114v64M118 114v64M124 114v64M138 114v64M144 114v64M150 114v64" stroke="#8C919A" stroke-opacity="0.45" stroke-width="2.2"/>
+  <!-- Matte box rectangular sunshade -->
+  <path d="M46 86 L98 110 V182 L46 206 Z" fill="url(#matte)" stroke="rgba(255,255,255,0.24)" stroke-width="1.5"/>
+  <!-- Top carbon eyebrow flag -->
+  <path d="M46 86 L34 72 H88 L98 106" fill="#23272D" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
+  <rect x="46" y="88" width="12" height="116" rx="2" fill="#080A0D" stroke="rgba(255,255,255,0.3)" stroke-width="1.2"/>
+  <!-- Subtle glass hint inside matte box -->
+  <ellipse cx="62" cy="146" rx="6" ry="30" fill="#3B4554" opacity="0.42"/>
+  <!-- Small follow-focus knob under lens -->
+  <circle cx="122" cy="196" r="11" fill="#8C919A" stroke="#181A1F" stroke-width="1.4"/>
+  <circle cx="122" cy="196" r="5" fill="#181A1F"/>
+</svg>

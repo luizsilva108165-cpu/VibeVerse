@@ -1,0 +1,175 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@import "./styles/theme.css";
+@import "./styles/glass.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: #08090B;
+    color: #F0F1F3;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid rgba(240, 241, 243, 0.7);
+    outline-offset: 2px;
+  }
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Subtle ambient monochrome studio background texture */
+.vv-app-backdrop {
+  background-color: #08090B;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(255, 255, 255, 0.045), transparent 65%),
+    radial-gradient(ellipse 60% 40% at 95% 100%, rgba(255, 255, 255, 0.025), transparent 60%);
+}
+
+/* Refined monochrome range slider */
+input[type="range"].vibe-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].vibe-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+input[type="range"].vibe-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin-top: -6.5px;
+  border-radius: 9999px;
+  background: #F0F1F3;
+  border: 2px solid #08090B;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.35);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].vibe-slider:active::-webkit-slider-thumb,
+input[type="range"].vibe-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+
+input[type="range"].vibe-slider::-moz-range-track {
+  height: 2px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+input[type="range"].vibe-slider::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: #F0F1F3;
+  border: 2px solid #08090B;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.35);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .vibe-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .vibe-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .vibe-scroll::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 9999px;
+  }
+  .vibe-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.28);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes shutter-flash {
+  0% { opacity: 0; }
+  18% { opacity: 0.82; }
+  100% { opacity: 0; }
+}
+.animate-shutter-flash {
+  animation: shutter-flash 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-view-enter {
+  animation: view-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes prism-drift {
+  0% { transform: translate(-4%, -2%) scale(1.04); opacity: 0.28; }
+  50% { transform: translate(4%, 3%) scale(1.08); opacity: 0.44; }
+  100% { transform: translate(-4%, -2%) scale(1.04); opacity: 0.28; }
+}
+.animate-prism-drift {
+  animation: prism-drift 9s ease-in-out infinite;
+}
+
+@keyframes dust-float {
+  0% { background-position: 0% 0%; }
+  100% { background-position: 100% 100%; }
+}
+.animate-dust-float {
+  animation: dust-float 24s linear infinite;
+}
