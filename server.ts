@@ -249,6 +249,23 @@ async function startServer() {
     res.json({ ok: true, aiConfigured: Boolean(getGenAIClient()) });
   });
 
+  app.get('/VibeVerse.apk', (_req: Request, res: Response) => {
+    const candidates = [
+      path.resolve(__dirname, 'public', 'VibeVerse.apk'),
+      path.resolve(__dirname, 'dist', 'VibeVerse.apk'),
+      path.resolve(__dirname, 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'),
+    ];
+    const apkPath = candidates.find((p) => fs.existsSync(p));
+    if (!apkPath) {
+      res.status(404).json({ error: 'APK file not found.' });
+      return;
+    }
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', 'attachment; filename="VibeVerse.apk"');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(apkPath);
+  });
+
   app.post('/api/ai/generate-effect', async (req: Request, res: Response) => {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkRateLimit(clientIp)) {

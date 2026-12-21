@@ -1,12 +1,19 @@
 import { Capacitor } from '@capacitor/core';
+import {
+  detectHarmonyOSRuntime,
+  hasHarmonyNativeBridge,
+  queryHarmonyDeviceCapabilities,
+  type HarmonyOSRuntimeInfo,
+} from './platform/harmonyosBridge';
 
-export type DetectedPlatform = 'android' | 'ios' | 'web';
+export type DetectedPlatform = 'android' | 'ios' | 'harmonyos' | 'web';
 
 export type ManufacturerFamily =
   | 'samsung'
   | 'motorola'
   | 'xiaomi-family'
   | 'google-pixel'
+  | 'huawei-harmonyos'
   | 'other-android'
   | 'apple'
   | 'web';
@@ -94,6 +101,7 @@ export interface DeviceIntelligenceReport {
   quirks: CompatibilityQuirks;
   recommendedProfile: AdaptiveProfileId;
   profileRationale: string;
+  harmonyos?: HarmonyOSRuntimeInfo;
 }
 
 interface NativeVibeVerseDevice {
@@ -132,6 +140,8 @@ function normalizeThermal(raw: unknown): ThermalLevel {
 }
 
 function normalizePlatform(): DetectedPlatform {
+  const harmony = detectHarmonyOSRuntime();
+  if (harmony.isHarmonyOS) return 'harmonyos';
   const p = Capacitor.getPlatform();
   if (p === 'android') return 'android';
   if (p === 'ios') return 'ios';
@@ -251,6 +261,7 @@ function detectManufacturerFamily(
   brand: string
 ): ManufacturerFamily {
   if (platform === 'ios') return 'apple';
+  if (platform === 'harmonyos') return 'huawei-harmonyos';
   if (platform === 'web') return 'web';
   const combined = `${manufacturer} ${brand}`.toLowerCase();
   if (combined.includes('samsung')) return 'samsung';
@@ -340,6 +351,7 @@ function buildCompatibilityQuirks(params: {
   isLowRamDevice: boolean;
   cameraHardwareLevel: string;
   encoders: VideoEncoderCapabilities;
+  harmonyos?: HarmonyOSRuntimeInfo;
 }): CompatibilityQuirks {
   const notes: string[] = [];
   const lowMem = params.isLowRamDevice || (params.totalMemoryMb !== null && params.totalMemoryMb < 4400);
@@ -362,6 +374,14 @@ function buildCompatibilityQuirks(params: {
     notes.push('Google Pixel: verify dynamic thermal state and WebGL2 capabilities cleanly.');
   } else if (params.family === 'apple') {
     notes.push('Apple iOS WKWebView: downscale CPU blur, respect Low Power Mode, prefer MP4/H.264.');
+  } else if (params.family === 'huawei-harmonyos') {
+    if (params.harmonyos?.generation === 'harmonyos-next') {
+      notes.push('HarmonyOS NEXT ArkWeb: throttle background canvas copy, prefer hardware H.264, honor thermal & power-save state.');
+    } else if (params.harmonyos?.generation === 'harmonyos-legacy-aosp') {
+      notes.push('HarmonyOS 2–4 (AOSP-compatible WebView): use capability-driven H.264 preference and thermal guards.');
+    } else {
+      notes.push('HarmonyOS/OpenHarmony runtime: capability-driven adaptive profile; avoid assuming Android APIs.');
+    }
   } else if (params.family === 'other-android') {
     notes.push('Generic Android WebView: use capability-driven H.264 preference and thermal guards.');
   }
@@ -502,8 +522,9 @@ export function getCachedDeviceIntelligence(): DeviceIntelligenceReport | null {
 export async function inspectDeviceIntelligence(
   options: { forceGpuProbe?: boolean } = {}
 ): Promise<DeviceIntelligenceReport> {
+  const harmony = detectHarmonyOSRuntime();
   const platform = normalizePlatform();
-  const isNativeApp = Capacitor.isNativePlatform();
+  const isNativeApp = Capacitor.isNativePlatform() || hasHarmonyNativeBridge();
   const gpu = probeGpuCapabilities(options.forceGpuProbe);
 
   const fallbackCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
@@ -517,8 +538,12 @@ export async function inspectDeviceIntelligence(
   let model = '';
   let hardware = '';
   let socModel = '';
-  let osVersion = '';
-  let sdkInt: number | null = null;
+  let osVersion = harmony.isHarmonyOS
+    ? harmony.distributionOSVersion
+      ? `${harmony.distributionOSName || 'HarmonyOS'} ${harmony.distributionOSVersion}`
+      : harmony.osFullName
+    : '';
+  let sdkInt: number | null = harmony.sdkApiVersion;
   let supportedAbis: string[] = [];
   let cpuCores = fallbackCores;
   let totalMemoryMb: number | null =
@@ -542,63 +567,77 @@ export async function inspectDeviceIntelligence(
   let hwVp8 = false;
   let encoderNames: string[] = [];
 
-  const plugin = getNativeDevicePlugin();
-  if (plugin?.getDeviceCapabilities && isNativeApp) {
+  const applyRawNativeCaps = (raw: Record<string, unknown>): void => {
+    if (typeof raw.manufacturer === 'string' && raw.manufacturer) manufacturer = raw.manufacturer;
+    if (typeof raw.brand === 'string' && raw.brand) brand = raw.brand;
+    if (typeof raw.model === 'string' && raw.model) model = raw.model;
+    if (typeof raw.hardware === 'string' && raw.hardware) hardware = raw.hardware;
+    if (typeof raw.socModel === 'string' && raw.socModel) socModel = raw.socModel;
+    if (typeof raw.osVersion === 'string' && raw.osVersion) osVersion = raw.osVersion;
+    if (typeof raw.sdkInt === 'number') sdkInt = raw.sdkInt;
+    if (Array.isArray(raw.supportedAbis)) {
+      supportedAbis = raw.supportedAbis.filter((s): s is string => typeof s === 'string');
+    }
+    if (typeof raw.cpuCores === 'number' && raw.cpuCores > 0) cpuCores = raw.cpuCores;
+    if (typeof raw.totalMemoryMb === 'number') totalMemoryMb = Math.round(raw.totalMemoryMb);
+    if (typeof raw.availableMemoryMb === 'number') {
+      availableMemoryMb = Math.round(raw.availableMemoryMb);
+    }
+    if (typeof raw.memoryClassMb === 'number') memoryClassMb = Math.round(raw.memoryClassMb);
+    isLowRamDevice = Boolean(raw.isLowRamDevice);
+    lowMemory = Boolean(raw.lowMemory);
+    thermalStatus = normalizeThermal(raw.thermalStatus ?? raw.thermalState);
+    isPowerSaveMode = Boolean(raw.isPowerSaveMode);
+    if (typeof raw.batteryLevelPct === 'number') batteryLevelPct = raw.batteryLevelPct;
+    if (typeof raw.batteryCharging === 'boolean') batteryCharging = raw.batteryCharging;
+    if (typeof raw.refreshRateHz === 'number' && raw.refreshRateHz >= 24) {
+      refreshRateHz = Math.round(raw.refreshRateHz * 10) / 10;
+    }
+    if (typeof raw.cameraCount === 'number') cameraCount = raw.cameraCount;
+    if (typeof raw.cameraHardwareLevel === 'string') {
+      cameraHardwareLevel = raw.cameraHardwareLevel;
+    }
+    hasDepthSensor = Boolean(raw.hasDepthSensor);
+    if (
+      raw.depthSensorKind === 'tof' ||
+      raw.depthSensorKind === 'lidar' ||
+      raw.depthSensorKind === 'truedepth' ||
+      raw.depthSensorKind === 'none'
+    ) {
+      depthSensorKind = raw.depthSensorKind;
+    } else {
+      depthSensorKind = hasDepthSensor ? 'unknown' : 'none';
+    }
+    hwAvc = Boolean(raw.hardwareAvcEncoder);
+    hwHevc = Boolean(raw.hardwareHevcEncoder);
+    hwVp9 = Boolean(raw.hardwareVp9Encoder);
+    hwVp8 = Boolean(raw.hardwareVp8Encoder);
+    if (Array.isArray(raw.encoderNames)) {
+      encoderNames = raw.encoderNames
+        .filter((n): n is string => typeof n === 'string')
+        .slice(0, 8);
+    }
+  };
+
+  if (hasHarmonyNativeBridge()) {
     try {
-      const raw = await plugin.getDeviceCapabilities();
-      if (typeof raw.manufacturer === 'string') manufacturer = raw.manufacturer;
-      if (typeof raw.brand === 'string') brand = raw.brand;
-      if (typeof raw.model === 'string') model = raw.model;
-      if (typeof raw.hardware === 'string') hardware = raw.hardware;
-      if (typeof raw.socModel === 'string') socModel = raw.socModel;
-      if (typeof raw.osVersion === 'string') osVersion = raw.osVersion;
-      if (typeof raw.sdkInt === 'number') sdkInt = raw.sdkInt;
-      if (Array.isArray(raw.supportedAbis)) {
-        supportedAbis = raw.supportedAbis.filter((s): s is string => typeof s === 'string');
-      }
-      if (typeof raw.cpuCores === 'number' && raw.cpuCores > 0) cpuCores = raw.cpuCores;
-      if (typeof raw.totalMemoryMb === 'number') totalMemoryMb = Math.round(raw.totalMemoryMb);
-      if (typeof raw.availableMemoryMb === 'number') {
-        availableMemoryMb = Math.round(raw.availableMemoryMb);
-      }
-      if (typeof raw.memoryClassMb === 'number') memoryClassMb = Math.round(raw.memoryClassMb);
-      isLowRamDevice = Boolean(raw.isLowRamDevice);
-      lowMemory = Boolean(raw.lowMemory);
-      thermalStatus = normalizeThermal(raw.thermalStatus ?? raw.thermalState);
-      isPowerSaveMode = Boolean(raw.isPowerSaveMode);
-      if (typeof raw.batteryLevelPct === 'number') batteryLevelPct = raw.batteryLevelPct;
-      if (typeof raw.batteryCharging === 'boolean') batteryCharging = raw.batteryCharging;
-      if (typeof raw.refreshRateHz === 'number' && raw.refreshRateHz >= 24) {
-        refreshRateHz = Math.round(raw.refreshRateHz * 10) / 10;
-      }
-      if (typeof raw.cameraCount === 'number') cameraCount = raw.cameraCount;
-      if (typeof raw.cameraHardwareLevel === 'string') {
-        cameraHardwareLevel = raw.cameraHardwareLevel;
-      }
-      hasDepthSensor = Boolean(raw.hasDepthSensor);
-      if (
-        raw.depthSensorKind === 'tof' ||
-        raw.depthSensorKind === 'lidar' ||
-        raw.depthSensorKind === 'truedepth' ||
-        raw.depthSensorKind === 'none'
-      ) {
-        depthSensorKind = raw.depthSensorKind;
-      } else {
-        depthSensorKind = hasDepthSensor ? 'unknown' : 'none';
-      }
-      hwAvc = Boolean(raw.hardwareAvcEncoder);
-      hwHevc = Boolean(raw.hardwareHevcEncoder);
-      hwVp9 = Boolean(raw.hardwareVp9Encoder);
-      hwVp8 = Boolean(raw.hardwareVp8Encoder);
-      if (Array.isArray(raw.encoderNames)) {
-        encoderNames = raw.encoderNames
-          .filter((n): n is string => typeof n === 'string')
-          .slice(0, 8);
-      }
+      const rawHarmony = await queryHarmonyDeviceCapabilities();
+      if (rawHarmony) applyRawNativeCaps(rawHarmony);
     } catch {
       // Graceful fallback to browser-exposed data
     }
+  } else {
+    const plugin = getNativeDevicePlugin();
+    if (plugin?.getDeviceCapabilities && Capacitor.isNativePlatform()) {
+      try {
+        const raw = await plugin.getDeviceCapabilities();
+        applyRawNativeCaps(raw);
+      } catch {
+        // Graceful fallback to browser-exposed data
+      }
+    }
   }
+
 
   if (batteryLevelPct === null && !isNativeApp) {
     const webBat = await queryBatteryStatusWeb();
@@ -630,6 +669,7 @@ export async function inspectDeviceIntelligence(
     isLowRamDevice,
     cameraHardwareLevel,
     encoders,
+    harmonyos: harmony.isHarmonyOS ? harmony : undefined,
   });
 
   const { profile, rationale } = classifyAdaptiveProfile({
@@ -682,6 +722,7 @@ export async function inspectDeviceIntelligence(
     quirks,
     recommendedProfile: profile,
     profileRationale: rationale,
+    harmonyos: harmony.isHarmonyOS ? harmony : undefined,
   };
 
   return cachedReport;

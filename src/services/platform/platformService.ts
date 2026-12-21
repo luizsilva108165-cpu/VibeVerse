@@ -1,6 +1,14 @@
 import { Capacitor } from '@capacitor/core';
+import {
+  detectHarmonyOSRuntime,
+  hasHarmonyNativeBridge,
+  queryHarmonyDeviceCapabilities,
+  queryHarmonyHardwareLayoutInfo,
+  triggerHarmonyHaptic,
+  type HarmonyOSRuntimeInfo,
+} from './harmonyosBridge';
 
-export type VibeVersePlatform = 'android' | 'ios' | 'web';
+export type VibeVersePlatform = 'android' | 'ios' | 'harmonyos' | 'web';
 
 export type PlatformThermalState =
   | 'nominal'
@@ -53,6 +61,7 @@ export interface PlatformDeviceCapabilities {
   safeArea: SafeAreaMetrics;
   hasDisplayCutout: boolean;
   exactButtonCoordsAvailable: false;
+  harmonyos?: HarmonyOSRuntimeInfo;
 }
 
 interface NativeVibeVerseDevicePlugin {
@@ -71,6 +80,8 @@ function getNativeDevicePlugin(): NativeVibeVerseDevicePlugin | null {
 }
 
 export function getPlatform(): VibeVersePlatform {
+  const harmony = detectHarmonyOSRuntime();
+  if (harmony.isHarmonyOS) return 'harmonyos';
   const detected = Capacitor.getPlatform();
   if (detected === 'android') return 'android';
   if (detected === 'ios') return 'ios';
@@ -78,7 +89,7 @@ export function getPlatform(): VibeVersePlatform {
 }
 
 export function isNativePlatform(): boolean {
-  return Capacitor.isNativePlatform();
+  return Capacitor.isNativePlatform() || hasHarmonyNativeBridge();
 }
 
 /**
@@ -137,6 +148,9 @@ function normalizeDepthKind(raw: unknown, hasDepth: boolean): PlatformDeviceCapa
 }
 
 export async function triggerPlatformHaptic(style: HapticStyle = 'light'): Promise<boolean> {
+  if (hasHarmonyNativeBridge()) {
+    return await triggerHarmonyHaptic(style);
+  }
   const plugin = getNativeDevicePlugin();
   if (plugin?.triggerHaptic) {
     try {
@@ -162,6 +176,7 @@ export async function triggerPlatformHaptic(style: HapticStyle = 'light'): Promi
  * Never reports unavailable hardware capabilities as supported.
  */
 export async function getPlatformCapabilities(): Promise<PlatformDeviceCapabilities> {
+  const harmony = detectHarmonyOSRuntime();
   const platform = getPlatform();
   const isNative = isNativePlatform();
   const cpuCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
@@ -182,7 +197,11 @@ export async function getPlatformCapabilities(): Promise<PlatformDeviceCapabilit
     manufacturer: platform === 'ios' ? 'Apple' : '',
     brand: platform === 'ios' ? 'Apple' : '',
     model: '',
-    osVersion: '',
+    osVersion: harmony.isHarmonyOS
+      ? harmony.distributionOSVersion
+        ? `${harmony.distributionOSName || 'HarmonyOS'} ${harmony.distributionOSVersion}`
+        : harmony.osFullName
+      : '',
     cpuCores,
     totalMemoryMb: typeof deviceMemoryGb === 'number' ? Math.round(deviceMemoryGb * 1024) : null,
     availableMemoryMb: null,
@@ -198,8 +217,8 @@ export async function getPlatformCapabilities(): Promise<PlatformDeviceCapabilit
     ringerDetectionSupported: false,
     supportsVolumeButtonZoom: false,
     supportsNativeHaptics: false,
-    supportsNativeCameraSession: false, // Stage 2 native CameraX/AVFoundation session plugin
-    supportsMediaLibrarySave: false,    // Stage 3 native MediaStore/PHPhotoLibrary plugin
+    supportsNativeCameraSession: false, // Future unified native CameraX/AVFoundation/CameraKit session plugin
+    supportsMediaLibrarySave: false,    // Future native MediaStore/PHPhotoLibrary/PhotoAccessHelper plugin
     cameraAvailable,
     orientation,
     screenWidth,
@@ -208,7 +227,73 @@ export async function getPlatformCapabilities(): Promise<PlatformDeviceCapabilit
     safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
     hasDisplayCutout: false,
     exactButtonCoordsAvailable: false,
+    harmonyos: harmony.isHarmonyOS ? harmony : undefined,
   };
+
+  if (hasHarmonyNativeBridge()) {
+    try {
+      const [capsRaw, layoutRaw] = await Promise.all([
+        queryHarmonyDeviceCapabilities(),
+        queryHarmonyHardwareLayoutInfo(),
+      ]);
+      const caps = capsRaw || {};
+      const layout = layoutRaw || {};
+      const safeAreaRaw = layout.safeArea as Partial<SafeAreaMetrics> | undefined;
+      const mergedHasDepth = Boolean(caps.hasDepthSensor);
+
+      return {
+        ...base,
+        manufacturer: typeof layout.manufacturer === 'string' ? layout.manufacturer : typeof caps.manufacturer === 'string' ? caps.manufacturer : base.manufacturer,
+        brand: typeof layout.brand === 'string' ? layout.brand : typeof caps.brand === 'string' ? caps.brand : base.brand,
+        model: typeof layout.model === 'string' ? layout.model : typeof caps.model === 'string' ? caps.model : '',
+        osVersion:
+          typeof layout.osVersion === 'string'
+            ? layout.osVersion
+            : typeof caps.osVersion === 'string'
+              ? caps.osVersion
+              : base.osVersion,
+        cpuCores:
+          typeof caps.cpuCores === 'number' && caps.cpuCores > 0 ? caps.cpuCores : base.cpuCores,
+        totalMemoryMb:
+          typeof caps.totalMemoryMb === 'number' ? Math.round(caps.totalMemoryMb) : base.totalMemoryMb,
+        availableMemoryMb:
+          typeof caps.availableMemoryMb === 'number' ? Math.round(caps.availableMemoryMb) : null,
+        lowMemory: Boolean(caps.lowMemory),
+        thermalState: normalizeThermalState(caps.thermalStatus ?? caps.thermalState),
+        hasDepthSensor: mergedHasDepth,
+        depthSensorKind: normalizeDepthKind(caps.depthSensorKind, mergedHasDepth),
+        hardwareAvcEncoder: Boolean(caps.hardwareAvcEncoder),
+        hardwareHevcEncoder: Boolean(caps.hardwareHevcEncoder),
+        encoderNames: Array.isArray(caps.encoderNames)
+          ? caps.encoderNames.filter((n): n is string => typeof n === 'string').slice(0, 6)
+          : [],
+        ringerMode: normalizeRingerMode(layout.ringerMode),
+        ringerDetectionSupported: Boolean(layout.ringerDetectionSupported),
+        supportsVolumeButtonZoom: false,
+        supportsNativeHaptics: true,
+        orientation: layout.orientation === 'landscape' ? 'landscape' : 'portrait',
+        screenWidth:
+          typeof layout.screenWidthPx === 'number' && layout.screenWidthPx > 0
+            ? layout.screenWidthPx
+            : base.screenWidth,
+        screenHeight:
+          typeof layout.screenHeightPx === 'number' && layout.screenHeightPx > 0
+            ? layout.screenHeightPx
+            : base.screenHeight,
+        safeArea: {
+          top: typeof safeAreaRaw?.top === 'number' ? safeAreaRaw.top : 0,
+          right: typeof safeAreaRaw?.right === 'number' ? safeAreaRaw.right : 0,
+          bottom: typeof safeAreaRaw?.bottom === 'number' ? safeAreaRaw.bottom : 0,
+          left: typeof safeAreaRaw?.left === 'number' ? safeAreaRaw.left : 0,
+        },
+        hasDisplayCutout: Boolean(layout.hasDisplayCutout),
+        exactButtonCoordsAvailable: false,
+        harmonyos: harmony,
+      };
+    } catch {
+      return base;
+    }
+  }
 
   const plugin = getNativeDevicePlugin();
   if (!plugin || !isNative) {

@@ -2,15 +2,19 @@ import type { PerformanceMode } from '../types';
 import {
   getJsHeapUsedMb,
   inspectDeviceIntelligence,
-  type AdaptiveProfileId,
-  type DeviceIntelligenceReport,
-  type ThermalLevel,
 } from './deviceIntelligence';
+import type {
+  AdaptiveProfileId,
+  DeviceIntelligenceReport,
+  ThermalLevel,
+} from './deviceIntelligence';
+import type { HarmonyOSGeneration } from './platform/harmonyosBridge';
 
 export type PerformanceTier = 'high' | 'balanced' | 'low';
 
 export interface NativeDeviceSnapshot {
-  platform: 'android' | 'ios' | 'web';
+  platform: 'android' | 'ios' | 'harmonyos' | 'web';
+  harmonyosGeneration?: HarmonyOSGeneration;
   availableMemoryMb: number | null;
   totalMemoryMb: number | null;
   lowMemory: boolean;
@@ -128,6 +132,7 @@ function mapProfileToLegacyTier(profile: AdaptiveProfileId): PerformanceTier {
 function reportToSnapshot(report: DeviceIntelligenceReport): NativeDeviceSnapshot {
   return {
     platform: report.platform,
+    harmonyosGeneration: report.harmonyos?.generation,
     availableMemoryMb: report.availableMemoryMb,
     totalMemoryMb: report.totalMemoryMb,
     lowMemory: report.lowMemory,

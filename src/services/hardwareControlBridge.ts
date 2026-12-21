@@ -1,3 +1,9 @@
+import {
+  hasHarmonyNativeBridge,
+  queryHarmonyHardwareLayoutInfo,
+  setHarmonyCameraControlActive,
+} from './platform/harmonyosBridge';
+
 export interface VolumeKeyEvent {
   key: 'up' | 'down' | 'any';
   action: 'down' | 'up' | 'cancel';
@@ -5,7 +11,7 @@ export interface VolumeKeyEvent {
 }
 
 export interface HardwareLayoutInfo {
-  platform: 'android' | 'web';
+  platform: 'android' | 'ios' | 'harmonyos' | 'web';
   manufacturer: string;
   brand: string;
   model: string;
@@ -15,7 +21,7 @@ export interface HardwareLayoutInfo {
   screenHeightPx: number;
   hasDisplayCutout: boolean;
   exactButtonCoordsAvailable: false;
-  ringerMode: 'normal' | 'vibrate' | 'silent';
+  ringerMode: 'normal' | 'vibrate' | 'silent' | 'unknown';
   suggestedSide: 'right' | 'left';
   suggestedPositionPct: number;
 }
@@ -57,6 +63,10 @@ export function isNativeVolumeControlSupported(): boolean {
 }
 
 export async function setNativeVolumeZoomActive(enabled: boolean): Promise<boolean> {
+  if (hasHarmonyNativeBridge()) {
+    const res = await setHarmonyCameraControlActive(enabled);
+    return Boolean(res?.active);
+  }
   const bridge = getBridge();
   if (!bridge?.setCameraControlActive) return false;
   try {
@@ -120,6 +130,9 @@ function inferSuggestedPlacement(
   if (m.includes('samsung') || m.includes('google') || m.includes('pixel')) {
     return { side: 'right', pct: 34 };
   }
+  if (m.includes('huawei') || m.includes('honor')) {
+    return { side: 'right', pct: 35 };
+  }
   if (m.includes('xiaomi') || m.includes('redmi') || m.includes('poco') || m.includes('motorola')) {
     return { side: 'right', pct: 36 };
   }
@@ -127,6 +140,48 @@ function inferSuggestedPlacement(
 }
 
 export async function getHardwareLayoutInfo(): Promise<HardwareLayoutInfo> {
+  if (hasHarmonyNativeBridge()) {
+    const info = await queryHarmonyHardwareLayoutInfo();
+    if (info) {
+      const manufacturer = typeof info.manufacturer === 'string' ? info.manufacturer : '';
+      const orientation: 'portrait' | 'landscape' =
+        info.orientation === 'landscape' ? 'landscape' : 'portrait';
+      const suggested = inferSuggestedPlacement(manufacturer, orientation);
+      const ringer =
+        info.ringerMode === 'silent' ||
+        info.ringerMode === 'vibrate' ||
+        info.ringerMode === 'normal'
+          ? info.ringerMode
+          : 'unknown';
+
+      return {
+        platform: 'harmonyos',
+        manufacturer,
+        brand: typeof info.brand === 'string' ? info.brand : '',
+        model: typeof info.model === 'string' ? info.model : '',
+        sdkInt: typeof info.sdkInt === 'number' ? info.sdkInt : 0,
+        orientation,
+        screenWidthPx:
+          typeof info.screenWidthPx === 'number' && info.screenWidthPx > 0
+            ? info.screenWidthPx
+            : typeof window !== 'undefined'
+              ? window.innerWidth
+              : 0,
+        screenHeightPx:
+          typeof info.screenHeightPx === 'number' && info.screenHeightPx > 0
+            ? info.screenHeightPx
+            : typeof window !== 'undefined'
+              ? window.innerHeight
+              : 0,
+        hasDisplayCutout: Boolean(info.hasDisplayCutout),
+        exactButtonCoordsAvailable: false,
+        ringerMode: ringer,
+        suggestedSide: suggested.side,
+        suggestedPositionPct: suggested.pct,
+      };
+    }
+  }
+
   const bridge = getBridge();
   const isLandscape =
     typeof window !== 'undefined' && window.innerWidth > window.innerHeight;

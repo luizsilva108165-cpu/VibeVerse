@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "VibeVerse creative camera and studio entry module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "VibeVerse main camera and studio window"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "VibeVerse"
+    },
+    {
+      "name": "permission_camera_reason",
+      "value": "VibeVerse uses the camera to show the live preview and capture photos and videos with real-time filters."
+    },
+    {
+      "name": "permission_microphone_reason",
+      "value": "VibeVerse uses the microphone only when recording video with audio enabled."
+    }
+  ]
+}

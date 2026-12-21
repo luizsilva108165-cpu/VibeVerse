@@ -10,6 +10,7 @@ import type {
 } from '../../types/hardware';
 import { WebCameraProvider } from './webCameraProvider';
 import { AndroidCamera2Provider, AndroidCameraXProvider } from './androidCameraProviders';
+import { HarmonyOSCameraProvider } from './harmonyosCameraProvider';
 
 export const VIDEO_RESOLUTION_SPECS: VideoResolutionSpec[] = [
   {
@@ -69,6 +70,7 @@ export const VIDEO_FPS_OPTIONS: VideoFrameRateOption[] = [30, 60, 120];
 export const webCameraProvider = new WebCameraProvider();
 export const androidCameraXProvider = new AndroidCameraXProvider();
 export const androidCamera2Provider = new AndroidCamera2Provider();
+export const harmonyosCameraProvider = new HarmonyOSCameraProvider();
 
 export function getResolutionSpecById(
   id: Exclude<VideoResolutionPresetId, 'auto'>
@@ -94,7 +96,8 @@ export function probeSupportedVideoCodecs(preferHardwareH264?: boolean): {
   const vp8 = MediaRecorder.isTypeSupported('video/webm;codecs=vp8');
 
   const isLikelyMobile =
-    typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    typeof navigator !== 'undefined' &&
+    /Android|iPhone|iPad|iPod|HarmonyOS|OpenHarmony|ArkWeb/i.test(navigator.userAgent);
   const useH264First = preferHardwareH264 ?? isLikelyMobile;
 
   let preferredMime = 'video/webm';

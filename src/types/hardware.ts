@@ -115,7 +115,12 @@ export interface PhotoCapabilityInfo {
   honestWebLimitationNote?: string;
 }
 
-export type CameraProviderKind = 'web' | 'android-camerax' | 'android-camera2' | 'ios-avfoundation';
+export type CameraProviderKind =
+  | 'web'
+  | 'android-camerax'
+  | 'android-camera2'
+  | 'ios-avfoundation'
+  | 'harmonyos-camerakit';
 
 export interface HardwareProviderStatus {
   kind: CameraProviderKind;

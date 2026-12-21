@@ -1,0 +1,2 @@
+# Run scripts/sync-harmonyos.sh after `npm run build` to copy dist/ (excluding VibeVerse.apk)
+# into harmonyos/entry/src/main/rawfile/dist/ for ArkWeb packaging in DevEco Studio.

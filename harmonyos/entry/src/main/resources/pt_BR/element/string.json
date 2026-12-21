@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Módulo principal da câmera criativa e estúdio VibeVerse"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Janela principal da câmera e estúdio VibeVerse"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "VibeVerse"
+    },
+    {
+      "name": "permission_camera_reason",
+      "value": "O VibeVerse usa a câmera para exibir o visor ao vivo e capturar fotos e vídeos com filtros em tempo real."
+    },
+    {
+      "name": "permission_microphone_reason",
+      "value": "O VibeVerse usa o microfone apenas ao gravar vídeos com áudio ativado."
+    }
+  ]
+}

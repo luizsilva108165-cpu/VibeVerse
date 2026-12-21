@@ -1,0 +1,9 @@
+# Keep VibeVerse ArkWeb JS bridge proxy method names if obfuscation is enabled in release builds.
+-keep-property-name
+getBridgeInfo
+getDeviceCapabilities
+getHardwareLayoutInfo
+getRingerMode
+setCameraControlActive
+triggerHaptic
+getSupportedFeatures

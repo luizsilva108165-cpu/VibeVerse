@@ -268,7 +268,11 @@ export function SettingsView({
           <p className="py-2.5 text-[11px] text-[#858B94] leading-relaxed">
             {hwLayout?.platform === 'android'
               ? `Dispositivo: ${hwLayout.manufacturer} ${hwLayout.model}. O Android não expõe coordenadas físicas exatas em milímetros dos botões; o alinhamento padrão pode ser ajustado acima.`
-              : 'Na web, o controle físico de volume fica disponível ao instalar o APK Android. Fora da câmera, os botões de volume mantêm o comportamento normal do sistema.'}
+              : hwLayout?.platform === 'harmonyos'
+                ? `Dispositivo HarmonyOS: ${hwLayout.manufacturer} ${hwLayout.model}. A interceptação física dos botões de volume via ArkWeb ainda aguarda validação em hardware HarmonyOS NEXT.`
+                : hwLayout?.platform === 'ios'
+                  ? 'No iOS, a interceptação livre dos botões físicos de volume não é permitida pelo sistema.'
+                  : 'Na web, o controle físico de volume fica disponível no app nativo Android. Fora da câmera, os botões de volume mantêm o comportamento normal do sistema.'}
           </p>
         </div>
       </section>
