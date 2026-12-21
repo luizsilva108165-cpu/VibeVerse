@@ -21,45 +21,101 @@ on:
       - ".github/workflows/build-ios.yml"
   workflow_dispatch:
     inputs:
-      create_signed_archive:
-        description: "Attempt signed Release archive (requires Apple Developer secrets configured)"
+      build_type:
+        description: "Build type (debug = simulator validation; release = signed IPA when secrets exist)"
         required: false
-        type: boolean
-        default: false
+        type: choice
+        options:
+          - debug
+          - release
+        default: debug
+      export_method:
+        description: "IPA export method (requires matching provisioning profile)"
+        required: false
+        type: choice
+        options:
+          - development
+          - ad-hoc
+          - app-store
+        default: development
+      version_name:
+        description: "Marketing version"
+        required: false
+        type: string
+        default: "1.0.0"
+      build_number:
+        description: "Build number"
+        required: false
+        type: string
+        default: "1"
+  workflow_call:
+    inputs:
+      build_type:
+        required: false
+        type: string
+        default: "debug"
+      export_method:
+        required: false
+        type: string
+        default: "development"
+      version_name:
+        required: false
+        type: string
+        default: "1.0.0"
+      build_number:
+        required: false
+        type: string
+        default: "1"
+    outputs:
+      status:
+        description: "iOS build status"
+        value: ${{ jobs.build-ios.outputs.status }}
+      download_url:
+        description: "Actual artifact download URL"
+        value: ${{ jobs.build-ios.outputs.download_url }}
+      artifact_name:
+        description: "Uploaded artifact name"
+        value: ${{ jobs.build-ios.outputs.artifact_name }}
+
+permissions:
+  contents: read
 
 jobs:
-  # Job 1: Unsigned iOS Simulator build validation.
-  # Runs without any Apple Developer certificate or provisioning profile.
-  validate-ios-unsigned:
-    name: Unsigned iOS Simulator Build Check
+  build-ios:
+    name: iOS Simulator / Signed IPA
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
+    outputs:
+      status: ${{ steps.status_out.outputs.status }}
+      download_url: ${{ steps.status_out.outputs.download_url }}
+      artifact_name: ${{ steps.status_out.outputs.artifact_name }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Install JavaScript dependencies
-        run: npm install --legacy-peer-deps
+      - name: Inspect Xcode & iOS SDK version
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version || true
 
-      - name: Type-check TypeScript
-        run: npx tsc --noEmit
+      - name: Run shared preparation (type check, tests, web build, Capacitor iOS sync)
+        env:
+          BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
+          APP_VERSION: ${{ inputs.version_name || '1.0.0' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '1' }}
+          SYNC_CAPACITOR: ios
+        run: |
+          chmod +x scripts/prepare-build.sh scripts/verify-artifact.sh scripts/sync-harmonyos.sh
+          bash scripts/prepare-build.sh
 
-      - name: Build web assets
-        run: npm run build
-
-      - name: Ensure Android APK is excluded from iOS bundle
-        run: rm -f dist/VibeVerse.apk
-
-      - name: Sync Capacitor iOS project
-        run: npx cap sync ios
-
-      - name: Build unsigned iOS Simulator app (Xcode)
+      - name: Build unsigned iOS Simulator validation app
+        id: sim_build
         run: |
           xcodebuild \
             -project ios/App/App.xcodeproj \
@@ -67,101 +123,184 @@ jobs:
             -configuration Debug \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             build
-
-  # Job 2: Optional signed Release archive / IPA preparation.
-  # Strictly skipped unless manually triggered AND all required Apple Developer
-  # secrets are configured in GitHub repository settings.
-  archive-ios-signed:
-    name: Signed Release Archive (Optional)
-    needs: validate-ios-unsigned
-    if: github.event_name == 'workflow_dispatch' && inputs.create_signed_archive == true
-    runs-on: macos-latest
-    timeout-minutes: 30
-
-    steps:
-      - name: Verify Apple signing secrets exist
-        id: check_secrets
-        env:
-          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          if [ -z "$APPLE_CERTIFICATE_P12_BASE64" ] || \
-             [ -z "$APPLE_CERTIFICATE_PASSWORD" ] || \
-             [ -z "$APPLE_PROVISIONING_PROFILE_BASE64" ] || \
-             [ -z "$APPLE_TEAM_ID" ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Signed iOS archive skipped — configure APPLE_CERTIFICATE_P12_BASE64, APPLE_CERTIFICATE_PASSWORD, APPLE_PROVISIONING_PROFILE_BASE64, and APPLE_TEAM_ID in GitHub Actions Secrets."
-          else
+          mkdir -p build-artifacts/ios/simulator
+          SIM_APP=$(find "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1 || true)
+          if [ -n "$SIM_APP" ] && [ -d "$SIM_APP" ]; then
+            ditto -c -k --sequesterRsrc --keepParent "$SIM_APP" build-artifacts/ios/simulator/VibeVerse-Simulator-App.zip
             echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Checkout repository
-        if: steps.check_secrets.outputs.ready == 'true'
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        if: steps.check_secrets.outputs.ready == 'true'
-        uses: actions/setup-node@v4
+      - name: Upload iOS Simulator validation bundle (NOT an installable IPA)
+        id: upload_sim
+        if: steps.sim_build.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
         with:
-          node-version: "22"
+          name: VibeVerse-iOS-Simulator-Validation
+          path: build-artifacts/ios/simulator/VibeVerse-Simulator-App.zip
+          if-no-files-found: ignore
+          retention-days: 7
 
-      - name: Install dependencies and sync iOS
-        if: steps.check_secrets.outputs.ready == 'true'
+      - name: Check Apple signing secrets
+        id: signing_check
         env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          CERT_B64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 || secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          CERT_PASS: ${{ secrets.IOS_CERTIFICATE_PASSWORD || secrets.APPLE_CERTIFICATE_PASSWORD }}
+          PROF_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 || secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          TEAM_ID: ${{ secrets.IOS_TEAM_ID || secrets.APPLE_TEAM_ID }}
         run: |
-          npm install --legacy-peer-deps
-          npm run build
-          rm -f dist/VibeVerse.apk
-          npx cap sync ios
+          if [ -n "$CERT_B64" ] && [ -n "$CERT_PASS" ] && [ -n "$PROF_B64" ] && [ -n "$TEAM_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signed IPA skipped — configure IOS_CERTIFICATE_P12_BASE64, IOS_CERTIFICATE_PASSWORD, IOS_PROVISIONING_PROFILE_BASE64, and IOS_TEAM_ID."
+          fi
 
-      - name: Import signing certificate and provisioning profile
-        if: steps.check_secrets.outputs.ready == 'true'
+      - name: Import signing certificate and provisioning profile (ephemeral keychain)
+        id: import_cert
+        if: steps.signing_check.outputs.ready == 'true' && (inputs.build_type == 'release' || github.event_name == 'workflow_call')
         env:
-          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          CERT_B64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 || secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          CERT_PASS: ${{ secrets.IOS_CERTIFICATE_PASSWORD || secrets.APPLE_CERTIFICATE_PASSWORD }}
+          PROF_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 || secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
         run: |
-          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
-          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
-          CERT_PATH="$RUNNER_TEMP/certificate.p12"
-          PROFILE_PATH="$RUNNER_TEMP/profile.mobileprovision"
+          KEYCHAIN_PATH="$RUNNER_TEMP/vibeverse-build.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -base64 32)"
+          CERT_PATH="$RUNNER_TEMP/vibeverse.p12"
+          PROF_PATH="$RUNNER_TEMP/vibeverse.mobileprovision"
 
-          echo "$APPLE_CERTIFICATE_P12_BASE64" | base64 --decode > "$CERT_PATH"
-          echo "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_PATH"
+          printf '%s' "$CERT_B64" | base64 --decode > "$CERT_PATH"
+          printf '%s' "$PROF_B64" | base64 --decode > "$PROF_PATH"
 
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$CERT_PASS" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
           security list-keychain -d user -s "$KEYCHAIN_PATH"
 
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/vibeverse.mobileprovision"
+          cp "$PROF_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/vibeverse.mobileprovision"
 
-      - name: Archive Release build
-        if: steps.check_secrets.outputs.ready == 'true'
+      - name: Archive and export signed IPA
+        id: ipa_build
+        if: steps.import_cert.outcome == 'success' && steps.signing_check.outputs.ready == 'true' && inputs.build_type == 'release'
         env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TEAM_ID: ${{ secrets.IOS_TEAM_ID || secrets.APPLE_TEAM_ID }}
+          EXPORT_METHOD: ${{ inputs.export_method || 'development' }}
         run: |
+          ARCHIVE_PATH="$RUNNER_TEMP/VibeVerse.xcarchive"
+          EXPORT_DIR="$RUNNER_TEMP/ipa-export"
+          EXPORT_OPTS="$RUNNER_TEMP/ExportOptions.plist"
+          mkdir -p "$EXPORT_DIR" build-artifacts/ios/ipa
+
+          cat > "$EXPORT_OPTS" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>${EXPORT_METHOD}</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingStyle</key><string>manual</string>
+          </dict></plist>
+          EOF
+
           xcodebuild \
             -project ios/App/App.xcodeproj \
             -scheme App \
             -configuration Release \
             -sdk iphoneos \
-            -archivePath "$RUNNER_TEMP/VibeVerse.xcarchive" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            -archivePath "$ARCHIVE_PATH" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
             archive
 
-      - name: Upload xcarchive artifact
-        if: steps.check_secrets.outputs.ready == 'true'
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE_PATH" \
+            -exportPath "$EXPORT_DIR" \
+            -exportOptionsPlist "$EXPORT_OPTS"
+
+          IPA_SRC=$(find "$EXPORT_DIR" -maxdepth 1 -name '*.ipa' | head -n 1 || true)
+          if [ -z "$IPA_SRC" ] || [ ! -f "$IPA_SRC" ]; then
+            echo "ERROR: Export completed without an .ipa file." >&2
+            exit 1
+          fi
+          cp "$IPA_SRC" build-artifacts/ios/ipa/VibeVerse.ipa
+          bash scripts/verify-artifact.sh ipa build-artifacts/ios/ipa/VibeVerse.ipa com.vibeverse.camera signed-"$EXPORT_METHOD"
+          echo "sha256=$(sha256sum build-artifacts/ios/ipa/VibeVerse.ipa | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          echo "bytes=$(wc -c < build-artifacts/ios/ipa/VibeVerse.ipa | tr -d ' ')" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed iOS IPA
+        id: upload_ipa
+        if: steps.ipa_build.outcome == 'success' && hashFiles('build-artifacts/ios/ipa/VibeVerse.ipa') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: VibeVerse-iOS-xcarchive
-          path: ${{ runner.temp }}/VibeVerse.xcarchive
-          retention-days: 7
+          name: VibeVerse-iOS-IPA
+          path: build-artifacts/ios/ipa/VibeVerse.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write iOS status manifest
+        id: status_out
+        if: always()
+        run: |
+          mkdir -p build-artifacts/reports
+          STATUS="FAILED"
+          FILE_NAME="IPA"
+          ART_NAME=""
+          DL_URL=""
+          SIG_STATUS="pending"
+          BLOCKER=""
+
+          if [ "${{ steps.upload_ipa.outcome }}" = "success" ]; then
+            STATUS="SUCCESS"
+            FILE_NAME="VibeVerse.ipa"
+            ART_NAME="VibeVerse-iOS-IPA"
+            DL_URL="${{ steps.upload_ipa.outputs.artifact-url }}"
+            SIG_STATUS="signed-${{ inputs.export_method || 'development' }}"
+          elif [ "${{ steps.sim_build.outputs.ready }}" = "true" ]; then
+            STATUS="BLOCKED"
+            FILE_NAME="VibeVerse-Simulator-App.zip (NOT an IPA)"
+            ART_NAME="VibeVerse-iOS-Simulator-Validation"
+            DL_URL="${{ steps.upload_sim.outputs.artifact-url }}"
+            SIG_STATUS="unsigned-simulator"
+            BLOCKER="Simulator build succeeded, but signed IPA requires IOS_CERTIFICATE_P12_BASE64, IOS_CERTIFICATE_PASSWORD, IOS_PROVISIONING_PROFILE_BASE64, and IOS_TEAM_ID."
+          else
+            BLOCKER="Xcode iOS build failed. Inspect workflow logs."
+          fi
+
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          echo "download_url=$DL_URL" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=$ART_NAME" >> "$GITHUB_OUTPUT"
+
+          cat > build-artifacts/reports/status-ios.json <<EOF
+          {
+            "platform": "ios",
+            "status": "$STATUS",
+            "packageType": "IPA",
+            "fileName": "$FILE_NAME",
+            "sizeBytes": ${{ steps.ipa_build.outputs.bytes || 0 }},
+            "sha256": "${{ steps.ipa_build.outputs.sha256 }}",
+            "signatureStatus": "$SIG_STATUS",
+            "artifactName": "$ART_NAME",
+            "downloadUrl": "$DL_URL",
+            "blocker": "$BLOCKER"
+          }
+          EOF
+
+      - name: Upload iOS report metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeVerse-Report-iOS
+          path: build-artifacts/reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Clean up ephemeral Apple keychain & secrets
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/vibeverse-build.keychain-db" "$RUNNER_TEMP/vibeverse.p12" "$RUNNER_TEMP/vibeverse.mobileprovision" "$RUNNER_TEMP/ExportOptions.plist"
+          rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/vibeverse.mobileprovision"

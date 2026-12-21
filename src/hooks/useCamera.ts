@@ -17,6 +17,10 @@ import {
   getResolutionSpecById,
   webCameraProvider,
 } from '../services/hardware/capabilityManager';
+import {
+  nativeCameraBridge,
+  type NativeCameraCapabilities,
+} from '../services/hardware/nativeCameraBridge';
 import type {
   ActualStreamReport,
   DetectedCameraDevice,
@@ -26,6 +30,18 @@ import type {
 } from '../types/hardware';
 
 export type CameraLifecycleState = 'idle' | 'initializing' | 'live' | 'error';
+
+const LAST_FACING_STORAGE_KEY = 'vibeverse_last_camera_facing';
+
+function readInitialFacing(): CameraFacing {
+  try {
+    const saved = localStorage.getItem(LAST_FACING_STORAGE_KEY);
+    if (saved === 'user' || saved === 'environment') return saved;
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'environment';
+}
 
 export interface UseCameraOptions {
   fallbackResolution: '720p' | '1080p';
@@ -45,10 +61,14 @@ export function useCamera(optionsOrRes: '720p' | '1080p' | UseCameraOptions) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const startRequestIdRef = useRef<number>(0);
+  const autoPromptAttemptedRef = useRef<boolean>(false);
+  const shouldResumeOnVisibleRef = useRef<boolean>(false);
+  const facingRef = useRef<CameraFacing>(readInitialFacing());
 
-  const [facing, setFacing] = useState<CameraFacing>('environment');
+  const [facing, setFacing] = useState<CameraFacing>(() => facingRef.current);
   const [state, setState] = useState<CameraLifecycleState>('idle');
   const [error, setError] = useState<CameraErrorInfo | null>(null);
+  const [permissionDenied, setPermissionDenied] = useState<boolean>(false);
   const [zoom, setZoom] = useState<number>(1);
   const [torchOn, setTorchOn] = useState(false);
 
@@ -56,6 +76,8 @@ export function useCamera(optionsOrRes: '720p' | '1080p' | UseCameraOptions) {
   const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null);
   const [streamReport, setStreamReport] = useState<ActualStreamReport | null>(null);
   const [startupDurationMs, setStartupDurationMs] = useState<number | null>(null);
+  const [nativeCapabilities, setNativeCapabilities] = useState<NativeCameraCapabilities | null>(null);
+  const nativeEngineKind = nativeCameraBridge.getEngineKind();
 
   const [capabilities, setCapabilities] = useState<CameraCapabilities>({
     hasMultipleCameras: false,
@@ -71,6 +93,15 @@ export function useCamera(optionsOrRes: '720p' | '1080p' | UseCameraOptions) {
     maxExposure: 2,
     supportsFocusMode: false,
   });
+
+  useEffect(() => {
+    facingRef.current = facing;
+    try {
+      localStorage.setItem(LAST_FACING_STORAGE_KEY, facing);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [facing]);
 
   const getDesiredDimensions = useCallback((): {
     width: number;
@@ -89,6 +120,7 @@ export function useCamera(optionsOrRes: '720p' | '1080p' | UseCameraOptions) {
   }, [opts.fallbackResolution, opts.videoFrameRate, opts.videoQualityPreset]);
 
   const stopCamera = useCallback(() => {
+    shouldResumeOnVisibleRef.current = false;
     webCameraProvider.stopStream(streamRef.current);
     streamRef.current = null;
     if (videoRef.current) {
@@ -97,6 +129,9 @@ export function useCamera(optionsOrRes: '720p' | '1080p' | UseCameraOptions) {
     setTorchOn(false);
     setStreamReport(null);
     setState('idle');
+    if (nativeCameraBridge.isAvailable()) {
+      void nativeCameraBridge.restoreScreenFlash();
+    }
   }, []);
 
   const attachAndInspectStream = useCallback(
@@ -140,6 +175,8 @@ export function useCamera(optionsOrRes: '720p' | '1080p' | UseCameraOptions) {
       });
 
       setZoom(1);
+      setPermissionDenied(false);
+      shouldResumeOnVisibleRef.current = true;
       setState('live');
       return report;
     },
@@ -148,22 +185,56 @@ export function useCamera(optionsOrRes: '720p' | '1080p' | UseCameraOptions) {
 
   const startCamera = useCallback(
     async (
-      targetFacing: CameraFacing = facing,
+      targetFacing: CameraFacing = facingRef.current,
       explicitDeviceId?: string | null
     ): Promise<ActualStreamReport | null> => {
       const requestId = ++startRequestIdRef.current;
       const startTs = performance.now();
       setState('initializing');
       setError(null);
+      setPermissionDenied(false);
       webCameraProvider.stopStream(streamRef.current);
       streamRef.current = null;
       setTorchOn(false);
 
       try {
+        // On native Android/iOS/HarmonyOS runtimes, ensure camera permission via the native engine first
+        if (nativeCameraBridge.isAvailable()) {
+          const perms = await nativeCameraBridge.checkPermissions();
+          if (perms.camera === 'denied' || perms.camera === 'restricted') {
+            if (requestId === startRequestIdRef.current) {
+              setPermissionDenied(true);
+              setError({
+                code: 'permission-denied',
+                title: 'Acesso à câmera bloqueado',
+                message:
+                  'Permita o acesso à câmera nas configurações do aparelho para abrir o visor ao vivo.',
+              });
+              setState('error');
+            }
+            return null;
+          }
+          if (perms.camera === 'prompt') {
+            const reqStatus = await nativeCameraBridge.requestPermission('camera');
+            if (reqStatus === 'denied' || reqStatus === 'restricted') {
+              if (requestId === startRequestIdRef.current) {
+                setPermissionDenied(true);
+                setError({
+                  code: 'permission-denied',
+                  title: 'Permissão de câmera necessária',
+                  message:
+                    'Autorize o acesso à câmera nas configurações para fotografar e gravar vídeos no VibeVerse.',
+                });
+                setState('error');
+              }
+              return null;
+            }
+          }
+        }
+
         const desired = getDesiredDimensions();
         let chosenDeviceId: string | null = explicitDeviceId ?? null;
 
-        // If switching/opening without explicit deviceId, check already-discovered list
         if (!chosenDeviceId && devices.length > 0) {
           if (targetFacing === 'environment') {
             const pref = opts.preferredRearCameraId
@@ -189,7 +260,6 @@ export function useCamera(optionsOrRes: '720p' | '1080p' | UseCameraOptions) {
           preferredFps: desired.fps,
         });
 
-        // Abort stale overlapping request immediately so duplicate camera streams never stay open
         if (requestId !== startRequestIdRef.current) {
           webCameraProvider.stopStream(stream);
           return null;
@@ -205,7 +275,11 @@ export function useCamera(optionsOrRes: '720p' | '1080p' | UseCameraOptions) {
         if (requestId !== startRequestIdRef.current) {
           return null;
         }
-        setError(mapCameraError(err));
+        const mapped = mapCameraError(err);
+        if (mapped.code === 'permission-denied') {
+          setPermissionDenied(true);
+        }
+        setError(mapped);
         setState('error');
         return null;
       }
@@ -213,27 +287,147 @@ export function useCamera(optionsOrRes: '720p' | '1080p' | UseCameraOptions) {
     [
       attachAndInspectStream,
       devices,
-      facing,
       getDesiredDimensions,
       opts.preferredFrontCameraId,
       opts.preferredRearCameraId,
     ]
   );
 
-  // Only auto-start if permission was ALREADY granted by the user in this browser.
+  // Query native capabilities & subscribe to native camera events once when available
   useEffect(() => {
+    if (!nativeCameraBridge.isAvailable()) return;
     let active = true;
-    queryCameraPermission().then((perm) => {
-      if (active && perm === 'granted') {
-        void startCamera(facing);
+    void nativeCameraBridge.getCameraCapabilities().then((caps) => {
+      if (active) setNativeCapabilities(caps);
+    });
+    const unsubscribe = nativeCameraBridge.subscribeEvents((ev) => {
+      if (!active) return;
+      if (ev.event === 'capabilitiesChanged') {
+        void nativeCameraBridge.getCameraCapabilities().then((caps) => {
+          if (active) setNativeCapabilities(caps);
+        });
+      } else if (ev.event === 'permissionChanged') {
+        const perm = ev.data?.permission;
+        const status = ev.data?.status;
+        if (perm === 'camera' && (status === 'denied' || status === 'restricted')) {
+          setPermissionDenied(true);
+        } else if (perm === 'camera' && status === 'granted') {
+          setPermissionDenied(false);
+        }
       }
     });
     return () => {
       active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  // Auto-initialize the camera as the primary landing experience without spamming if denied.
+  useEffect(() => {
+    let active = true;
+
+    const bootstrap = async () => {
+      if (nativeCameraBridge.isAvailable()) {
+        const perms = await nativeCameraBridge.checkPermissions();
+        if (!active) return;
+        if (perms.camera === 'denied' || perms.camera === 'restricted') {
+          setPermissionDenied(true);
+          setError({
+            code: 'permission-denied',
+            title: 'Acesso à câmera bloqueado',
+            message:
+              'Permita o acesso à câmera nas configurações do aparelho para abrir o visor ao vivo.',
+          });
+          setState('error');
+          return;
+        }
+        if (!autoPromptAttemptedRef.current) {
+          autoPromptAttemptedRef.current = true;
+          void startCamera(facingRef.current);
+        }
+        return;
+      }
+
+      const perm = await queryCameraPermission();
+      if (!active) return;
+      if (perm === 'denied') {
+        setPermissionDenied(true);
+        setError({
+          code: 'permission-denied',
+          title: 'Acesso à câmera bloqueado',
+          message:
+            'Autorize o acesso à câmera nas configurações do navegador ou do aparelho para continuar.',
+        });
+        setState('error');
+        return;
+      }
+      if (!autoPromptAttemptedRef.current) {
+        autoPromptAttemptedRef.current = true;
+        void startCamera(facingRef.current);
+      }
+    };
+
+    void bootstrap();
+
+    return () => {
+      active = false;
+      shouldResumeOnVisibleRef.current = false;
       webCameraProvider.stopStream(streamRef.current);
       streamRef.current = null;
+      if (nativeCameraBridge.isAvailable()) {
+        void nativeCameraBridge.restoreScreenFlash();
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Handle foreground/background transitions gracefully
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (nativeCameraBridge.isAvailable()) {
+          void nativeCameraBridge.restoreScreenFlash();
+        }
+        if (streamRef.current) {
+          shouldResumeOnVisibleRef.current = true;
+          webCameraProvider.stopStream(streamRef.current);
+          streamRef.current = null;
+          setTorchOn(false);
+        }
+      } else if (shouldResumeOnVisibleRef.current) {
+        void queryCameraPermission().then((perm) => {
+          if (perm === 'denied') {
+            setPermissionDenied(true);
+            setState('error');
+            return;
+          }
+          void startCamera(facingRef.current);
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [startCamera]);
+
+  const openPermissionSettings = useCallback(async (): Promise<boolean> => {
+    if (nativeCameraBridge.isAvailable()) {
+      return await nativeCameraBridge.openAppSettings();
+    }
+    return false;
+  }, []);
+
+  const prepareScreenFlash = useCallback(async () => {
+    if (nativeCameraBridge.isAvailable()) {
+      return await nativeCameraBridge.prepareScreenFlash();
+    }
+    return { appliedBrightness: false, previousBrightness: null };
+  }, []);
+
+  const restoreScreenFlash = useCallback(async () => {
+    if (nativeCameraBridge.isAvailable()) {
+      return await nativeCameraBridge.restoreScreenFlash();
+    }
+    return true;
   }, []);
 
   const switchCamera = useCallback(async () => {
@@ -349,9 +543,12 @@ export function useCamera(optionsOrRes: '720p' | '1080p' | UseCameraOptions) {
     facing,
     state,
     error,
+    permissionDenied,
     zoom,
     torchOn,
     capabilities,
+    nativeCapabilities,
+    nativeEngineKind,
     devices,
     rearDevices,
     frontDevices,
@@ -371,5 +568,8 @@ export function useCamera(optionsOrRes: '720p' | '1080p' | UseCameraOptions) {
     toggleTorch,
     applyFocusPoint,
     applyExposure,
+    openPermissionSettings,
+    prepareScreenFlash,
+    restoreScreenFlash,
   };
 }

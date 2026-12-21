@@ -298,7 +298,26 @@ export type EffectRenderKind =
   | 'chromatic-shift'
   | 'mirror-split'
   | 'soft-fisheye'
-  | 'shimmer-drift';
+  | 'shimmer-drift'
+  | 'vhs-tape'
+  | 'rgb-split'
+  | 'glitch-shift'
+  | 'motion-trails'
+  | 'scan-lines'
+  | 'neon-glow'
+  // Phase 63844: Advanced particle, ray & atmospheric FX
+  | 'floating-golden-particles'
+  | 'realistic-snowfall'
+  | 'firefly-aura'
+  | 'floating-crystal-particles'
+  | 'neon-face-aura'
+  | 'celestial-light-rays'
+  | 'holographic-particles'
+  | 'floating-rose-petals'
+  | 'butterfly-particle-trail'
+  | 'sparkling-diamond-aura'
+  | 'rainbow-light-reflections'
+  | 'cosmic-stardust';
 
 export interface EffectItem {
   id: string;
@@ -465,6 +484,7 @@ export interface AppSettings {
   videoResolution: '720p' | '1080p';
   defaultTimer: TimerSeconds;
   autoSaveCaptures: boolean;
+  screenFlashMode?: FlashMode;
   // Prompt 03.3 — Smart multi-camera & professional video preferences
   preferredRearCameraId?: string | null;
   preferredFrontCameraId?: string | null;

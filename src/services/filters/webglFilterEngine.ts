@@ -455,13 +455,37 @@ export class WebGLFilterEngine {
     }
 
     const chromaticBoost =
-      effect?.renderKind === 'chromatic-shift' ? eAmt * 0.95 : 0;
+      effect?.renderKind === 'chromatic-shift'
+        ? eAmt * 0.95
+        : effect?.renderKind === 'rgb-split'
+          ? eAmt * 1.45
+          : effect?.renderKind === 'glitch-shift'
+            ? eAmt * 1.25
+            : effect?.renderKind === 'vhs-tape'
+              ? eAmt * 0.85
+              : 0;
     const bloomBoost =
-      effect?.renderKind === 'soft-bloom' ? eAmt * 0.7 : 0;
+      effect?.renderKind === 'soft-bloom'
+        ? eAmt * 0.7
+        : effect?.renderKind === 'neon-glow'
+          ? eAmt * 0.85
+          : effect?.renderKind === 'motion-trails'
+            ? eAmt * 0.45
+            : 0;
     const vignetteBoost =
-      effect?.renderKind === 'vignette-tunnel' ? eAmt * 0.95 : 0;
+      effect?.renderKind === 'vignette-tunnel'
+        ? eAmt * 0.95
+        : effect?.renderKind === 'vhs-tape'
+          ? eAmt * 0.35
+          : 0;
     const grainBoost =
-      effect?.renderKind === 'film-dust' ? eAmt * 0.55 : 0;
+      effect?.renderKind === 'film-dust'
+        ? eAmt * 0.55
+        : effect?.renderKind === 'vhs-tape'
+          ? eAmt * 0.48
+          : effect?.renderKind === 'scan-lines'
+            ? eAmt * 0.25
+            : 0;
     const mirrorSplit = effect?.renderKind === 'mirror-split' ? 1 : 0;
 
     gl.uniform1i(this.uniforms.uTexture, 0);

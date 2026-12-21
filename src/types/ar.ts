@@ -1,11 +1,14 @@
 export type ARCategoryId =
   | 'recommended'
+  | 'realistic-ar'
+  | 'stylized'
   | 'animals'
   | 'funny'
   | 'distortion'
   | 'fantasy'
   | 'masks'
   | 'accessories'
+  | 'jewelry'
   | 'interactive'
   | 'beauty';
 
@@ -30,7 +33,37 @@ export type ARRenderLayer =
   | 'tongue-trigger'
   | 'blink-stars'
   | 'beauty-glow'
-  | 'alien-skin';
+  | 'alien-skin'
+  | 'heart-glasses'
+  | 'butterfly-cheeks'
+  | 'star-freckles'
+  | 'rose-blush'
+  | 'lip-color'
+  | 'winged-eyeliner'
+  | 'crystal-tiara'
+  | 'floating-hearts'
+  | 'cyber-visor'
+  | 'graphic-face-paint'
+  | 'fantasy-fairy'
+  // Phase 63844: Real 3D PBR accessories (rendered via ThreeAROverlayRenderer)
+  | 'three-d-accessory'
+  // Phase 63844: Beauty, makeup & skin shader layers
+  | 'glass-skin-glow'
+  | 'soft-dewy-makeup'
+  | 'natural-peach-blush'
+  | 'rose-pink-blush'
+  | 'berry-blush'
+  | 'soft-glam-makeup'
+  | 'korean-natural-makeup'
+  | 'elegant-winged-eyeliner'
+  | 'smoky-eye-makeup'
+  | 'metallic-eye-makeup'
+  | 'natural-lip-tint'
+  | 'glossy-lip-effect'
+  | 'cherry-lip-color'
+  | 'pearl-highlight'
+  | 'star-freckle-makeup'
+  | 'soft-sun-kissed-makeup';
 
 export type ARWarpMode =
   | 'none'
@@ -85,6 +118,10 @@ export interface ARLens {
   availability: 'live' | 'partial' | 'external-sdk';
   availabilityNote?: string;
   recommendedFilterId?: string;
+  /** Phase 63844: distinguishes true 3D PBR lenses from intentionally stylized graphic effects */
+  styleMode?: 'realistic-ar' | 'stylized-graphic';
+  /** Phase 63844: identifier for procedural 3D PBR model in accessoryGeometryFactory */
+  threeDModelId?: string;
 }
 
 export interface NormalizedLandmark {
@@ -119,6 +156,13 @@ export interface TrackedFace {
   landmarks: NormalizedLandmark[];
   expressions: FaceExpressionState;
   pose: FacePose;
+  /** Column-major 4x4 transformation matrix emitted by MediaPipe FaceLandmarker when supported */
+  transformationMatrix?: number[];
+  /** 'matrix' when true 4x4 pose matrix was emitted; 'landmarks' when estimated from geometry */
+  poseSource?: 'matrix' | 'landmarks';
+  /** Estimated tracking confidence (0..1) */
+  confidence?: number;
+  timestampMs?: number;
 }
 
 export type AREngineStatus =
@@ -150,6 +194,12 @@ export interface ARTrackingDiagnostics {
   initDurationMs: number;
   lastInferenceMs: number;
   trackedFaces: number;
+  /** Phase 63844 tracking diagnostics */
+  poseMatrixEnabled?: boolean;
+  poseSource?: 'matrix' | 'landmarks' | 'none';
+  trackingFps?: number;
+  smoothingFilter?: 'one-euro' | 'ema';
+  lastFrameResolution?: string;
 }
 
 export interface ARProvider {

@@ -42,6 +42,11 @@ import { EffectsView } from './components/EffectsView';
 import { StudioView } from './components/StudioView';
 import { GalleryView } from './components/GalleryView';
 import { SettingsView } from './components/SettingsView';
+import { VibeVerseAIStudio } from './components/ai/VibeVerseAIStudio';
+import { WelcomeOnboardingModal } from './components/calibration/WelcomeOnboardingModal';
+import { FaceCalibrationWizard } from './components/calibration/FaceCalibrationWizard';
+import { faceCalibrationStorage } from './services/effects/calibration/FaceCalibrationStorage';
+import type { FaceCalibrationProfile } from './services/effects/calibration/FaceCalibrationTypes';
 
 const FAV_LENSES_KEY = 'vibeverse_favorite_lenses_v1';
 
@@ -77,9 +82,29 @@ export default function App() {
   const [galleryItems, setGalleryItems] = useState<MediaItem[]>([]);
   const [latestThumbUrl, setLatestThumbUrl] = useState<string>('');
   const [pendingStudioLoad, setPendingStudioLoad] = useState<PendingStudioLoad | null>(null);
+  const [aiStudioState, setAiStudioState] = useState<{
+    sourceItem: MediaItem;
+    initialEnhancedItem?: MediaItem | null;
+  } | null>(null);
+  const [calibrationProfiles, setCalibrationProfiles] = useState<FaceCalibrationProfile[]>([]);
+  const [activeCalibrationProfile, setActiveCalibrationProfile] =
+    useState<FaceCalibrationProfile | null>(null);
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(false);
+  const [calibrationWizardOpen, setCalibrationWizardOpen] = useState<boolean>(false);
 
   useEffect(() => {
     listMediaItems().then(setGalleryItems);
+    faceCalibrationStorage.loadProfiles().then((profiles) => {
+      setCalibrationProfiles(profiles);
+      const activeId = faceCalibrationStorage.getActiveProfileId();
+      const found = profiles.find((p) => p.id === activeId) || profiles[0] || null;
+      setActiveCalibrationProfile(found);
+      const obState = faceCalibrationStorage.getOnboardingState();
+      if (obState === 'NOT_STARTED') {
+        faceCalibrationStorage.setOnboardingState('INTRO_SHOWN');
+        setWelcomeOpen(true);
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -256,6 +281,13 @@ export default function App() {
     setActiveSection('studio');
   }, []);
 
+  const handleOpenAIStudio = useCallback(
+    (sourceItem: MediaItem, initialEnhancedItem?: MediaItem | null) => {
+      setAiStudioState({ sourceItem, initialEnhancedItem: initialEnhancedItem || null });
+    },
+    []
+  );
+
   const handleApplyAIEffectToCamera = useCallback(
     (selection: { filterId: string | null; lensId: string | null; name: string }) => {
       if (selection.filterId) {
@@ -308,6 +340,10 @@ export default function App() {
           onOpenBeauty={() => setActiveSection('beauty')}
           onOpenEffects={() => setActiveSection('effects')}
           onOpenSettings={() => setActiveSection('settings')}
+          onOpenAIStudio={handleOpenAIStudio}
+          calibrationProfiles={calibrationProfiles}
+          activeCalibrationProfile={activeCalibrationProfile}
+          onOpenCalibration={() => setCalibrationWizardOpen(true)}
         />
       )}
 
@@ -376,6 +412,7 @@ export default function App() {
           onClearPendingLoad={() => setPendingStudioLoad(null)}
           onMediaSaved={handleMediaSaved}
           onDeleteMedia={handleDeleteMedia}
+          onOpenAIStudio={(item) => handleOpenAIStudio(item, null)}
         />
       )}
 
@@ -385,6 +422,7 @@ export default function App() {
           onToggleFavorite={handleToggleFavorite}
           onDelete={handleDeleteMedia}
           onEditInStudio={handleEditGalleryItemInStudio}
+          onOpenAIStudio={(item) => handleOpenAIStudio(item, null)}
           onOpenCamera={() => setActiveSection('camera')}
         />
       )}
@@ -397,6 +435,45 @@ export default function App() {
           onClearAllMedia={handleClearAllMedia}
         />
       )}
+
+      <VibeVerseAIStudio
+        open={Boolean(aiStudioState)}
+        sourceItem={aiStudioState?.sourceItem || null}
+        initialEnhancedItem={aiStudioState?.initialEnhancedItem || null}
+        onClose={() => setAiStudioState(null)}
+        onMediaSaved={handleMediaSaved}
+        onDeleteMedia={handleDeleteMedia}
+      />
+
+      <WelcomeOnboardingModal
+        isOpen={welcomeOpen}
+        onStartCalibration={() => {
+          setWelcomeOpen(false);
+          setCalibrationWizardOpen(true);
+        }}
+        onSkip={() => {
+          faceCalibrationStorage.setOnboardingState('SKIPPED');
+          setWelcomeOpen(false);
+        }}
+      />
+
+      <FaceCalibrationWizard
+        isOpen={calibrationWizardOpen}
+        defaultProfileLabel={
+          calibrationProfiles.length === 0
+            ? 'Meu rosto'
+            : `Perfil ${calibrationProfiles.length + 1}`
+        }
+        onComplete={(profile) => {
+          setCalibrationProfiles((prev) => {
+            const exists = prev.some((p) => p.id === profile.id);
+            return exists ? prev.map((p) => (p.id === profile.id ? profile : p)) : [...prev, profile];
+          });
+          setActiveCalibrationProfile(profile);
+          setCalibrationWizardOpen(false);
+        }}
+        onCancel={() => setCalibrationWizardOpen(false)}
+      />
     </AppShell>
   );
 }

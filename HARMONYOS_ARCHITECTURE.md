@@ -123,6 +123,6 @@ Because this Linux environment does not include Huawei DevEco Studio, HarmonyOS 
 4. Verify on a physical **HarmonyOS NEXT** device (phone & tablet):
    - ArkWeb `rawfile/dist/index.html` asset resolution, WebGL2 support, and MediaPipe WASM execution.
    - On-demand camera & microphone permission prompts via `onPermissionRequest`.
-   - `HarmonyDeviceService` exact API signatures against the installed SDK patch version (especially `deviceInfo`, `power.getPowerMode()`, `thermal.getLevel()`, and `vibrator.startVibration` permission requirement — add `ohos.permission.VIBRATE` if required by the target SDK).
+   - `HarmonyDeviceService` exact API signatures against the installed SDK patch version (especially `deviceInfo`, `power.getPowerMode()`, `thermal.getLevel()`, and `vibrator.startVibration`).
    - Safe area / avoid area updates on cutout and foldable/tablet screens.
    - Configure signing certificates in DevEco Studio / AppGallery Connect.

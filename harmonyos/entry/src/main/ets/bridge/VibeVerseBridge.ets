@@ -33,8 +33,8 @@ export class VibeVerseBridge {
       osFullName: caps.osFullName,
       sdkApiVersion: caps.sdkInt,
       arkWebHybrid: true,
-      nativeCameraEngineImplemented: false,
-      modules: ['device', 'layout', 'haptics', 'features'],
+      nativeCameraEngineImplemented: true,
+      modules: ['device', 'layout', 'haptics', 'features', 'camera'],
     };
     return JSON.stringify(info);
   }

@@ -19,6 +19,7 @@ import {
   Film,
   X,
   Check,
+  Sparkles,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -93,6 +94,7 @@ interface StudioViewProps {
   onClearPendingLoad: () => void;
   onMediaSaved: (item: MediaItem) => void;
   onDeleteMedia: (id: string) => void;
+  onOpenAIStudio?: (sourceItem: MediaItem) => void;
 }
 
 type StudioTab = 'adjust' | 'filters' | 'beauty' | 'ar' | 'effects' | 'crop' | 'compose';
@@ -174,6 +176,7 @@ export function StudioView({
   onClearPendingLoad,
   onMediaSaved,
   onDeleteMedia,
+  onOpenAIStudio,
 }: StudioViewProps) {
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
@@ -1297,17 +1300,55 @@ export function StudioView({
               </button>
 
               {mediaType === 'photo' && (
-                <button
-                  type="button"
-                  onClick={() => setCompareMode((v) => !v)}
-                  aria-label="Comparar antes e depois"
-                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap ${
-                    compareMode ? 'glass-button-active' : 'glass-button'
-                  }`}
-                >
-                  <SplitSquareHorizontal className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Comparar</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setCompareMode((v) => !v)}
+                    aria-label="Comparar antes e depois"
+                    className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap ${
+                      compareMode ? 'glass-button-active' : 'glass-button'
+                    }`}
+                  >
+                    <SplitSquareHorizontal className="w-3.5 h-3.5" />
+                    <span className="hidden md:inline">Comparar</span>
+                  </button>
+
+                  {onOpenAIStudio && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const existing = sourceMediaId
+                          ? galleryItems.find((g) => g.id === sourceMediaId && g.type === 'photo')
+                          : null;
+                        if (existing) {
+                          onOpenAIStudio(existing);
+                          return;
+                        }
+                        if (sourceFileBlob) {
+                          onOpenAIStudio({
+                            id: sourceMediaId || `studio-temp-${Date.now()}`,
+                            type: 'photo',
+                            title: mediaTitle,
+                            blob: sourceFileBlob,
+                            mimeType: sourceFileBlob.type || 'image/jpeg',
+                            width: mediaDims.width || 1,
+                            height: mediaDims.height || 1,
+                            createdAt: Date.now(),
+                            favorite: false,
+                            edited: false,
+                            source: 'studio',
+                          });
+                        }
+                      }}
+                      disabled={!sourceMediaId && !sourceFileBlob}
+                      aria-label="Abrir no VibeVerse Smart Editor"
+                      className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl glass-button text-xs font-medium whitespace-nowrap disabled:opacity-40"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span className="hidden md:inline">Smart Editor</span>
+                    </button>
+                  )}
+                </>
               )}
 
               <button

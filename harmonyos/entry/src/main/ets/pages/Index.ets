@@ -4,20 +4,44 @@ import {
   harmonyBridge,
   VIBEVERSE_HARMONY_BRIDGE_NAME,
 } from '../bridge/VibeVerseBridge';
+import {
+  harmonyCameraBridge,
+  harmonyCameraEngine,
+  VIBEVERSE_HARMONY_CAMERA_BRIDGE_NAME,
+} from '../bridge/VibeVerseCameraBridge';
 
 /**
- * VibeVerse HarmonyOS ArkUI host page embedding ArkWeb.
+ * VibeVerse HarmonyOS ArkUI host page embedding ArkWeb over an optional native XComponent preview surface.
  *
  * Loads the shared React + TypeScript + Vite build from `rawfile/dist/index.html`
- * and exposes `window.VibeVerseHarmonyBridge` for native device intelligence.
+ * and exposes `window.VibeVerseHarmonyBridge` and `window.VibeVerseHarmonyCameraBridge`.
  *
- * Camera and microphone permissions are requested strictly on demand when
- * ArkWeb signals a media capture request from the bundled local app.
+ * Camera and microphone permissions are requested strictly on demand.
  */
 @Entry
 @Component
 struct Index {
   private readonly webController: webview.WebviewController = new webview.WebviewController();
+  private readonly xComponentController: XComponentController = new XComponentController();
+
+  aboutToAppear(): void {
+    harmonyCameraEngine.setEventEmitter((eventName, payload) => {
+      try {
+        const detailJson = JSON.stringify({
+          event: eventName,
+          timestampMs: Date.now(),
+          data: payload,
+        })
+          .replace(/\u2028/g, '\\u2028')
+          .replace(/\u2029/g, '\\u2029');
+        this.webController.runJavaScript(
+          `window.dispatchEvent(new CustomEvent('vibeverse-harmony-camera-event', { detail: ${detailJson} }));`
+        );
+      } catch {
+        // Ignore if ArkWeb controller is not ready yet
+      }
+    });
+  }
 
   private requestMediaPermissionsIfNeeded(
     needVideo: boolean,
@@ -50,7 +74,19 @@ struct Index {
   }
 
   build() {
-    Column() {
+    Stack() {
+      XComponent({
+        id: 'vibeverse_camera_preview',
+        type: XComponentType.SURFACE,
+        controller: this.xComponentController,
+      })
+        .width('100%')
+        .height('100%')
+        .onLoad(() => {
+          const surfaceId = this.xComponentController.getXComponentSurfaceId();
+          harmonyCameraEngine.setPreviewSurfaceId(surfaceId);
+        })
+
       Web({
         src: $rawfile('dist/index.html'),
         controller: this.webController,
@@ -75,6 +111,33 @@ struct Index {
             'setCameraControlActive',
             'triggerHaptic',
             'getSupportedFeatures',
+          ],
+          controller: this.webController,
+        })
+        .javaScriptProxy({
+          object: harmonyCameraBridge,
+          name: VIBEVERSE_HARMONY_CAMERA_BRIDGE_NAME,
+          methodList: [
+            'initializeCamera',
+            'stopCamera',
+            'switchCamera',
+            'capturePhoto',
+            'startRecording',
+            'stopRecording',
+            'pauseRecording',
+            'resumeRecording',
+            'setZoom',
+            'setFocus',
+            'setExposure',
+            'setFlash',
+            'prepareScreenFlash',
+            'restoreScreenFlash',
+            'setPreviewVisible',
+            'getCameraCapabilities',
+            'getCameraState',
+            'checkPermissions',
+            'requestPermission',
+            'openAppSettings',
           ],
           controller: this.webController,
         })

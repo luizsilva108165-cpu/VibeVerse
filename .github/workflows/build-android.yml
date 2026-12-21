@@ -1,0 +1,242 @@
+name: Build Android (VibeVerse)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Build type (debug builds work without signing secrets)"
+        required: false
+        type: choice
+        options:
+          - debug
+          - release
+        default: debug
+      version_name:
+        description: "App version name"
+        required: false
+        type: string
+        default: "1.0.0"
+      build_number:
+        description: "Build number (versionCode)"
+        required: false
+        type: string
+        default: "1"
+  workflow_call:
+    inputs:
+      build_type:
+        required: false
+        type: string
+        default: "debug"
+      version_name:
+        required: false
+        type: string
+        default: "1.0.0"
+      build_number:
+        required: false
+        type: string
+        default: "1"
+    outputs:
+      status:
+        description: "Android build status"
+        value: ${{ jobs.build-android.outputs.status }}
+      download_url:
+        description: "Actual artifact download URL"
+        value: ${{ jobs.build-android.outputs.download_url }}
+      artifact_name:
+        description: "Uploaded artifact name"
+        value: ${{ jobs.build-android.outputs.artifact_name }}
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Android APK / AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      status: ${{ steps.status_out.outputs.status }}
+      download_url: ${{ steps.status_out.outputs.download_url }}
+      artifact_name: ${{ steps.status_out.outputs.artifact_name }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Temurin JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Run shared preparation (type check, tests, web build, Capacitor Android sync)
+        env:
+          BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
+          APP_VERSION: ${{ inputs.version_name || '1.0.0' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '1' }}
+          SYNC_CAPACITOR: android
+        run: |
+          chmod +x scripts/prepare-build.sh scripts/verify-artifact.sh scripts/sync-harmonyos.sh
+          bash scripts/prepare-build.sh
+
+      - name: Check signing secrets availability
+        id: signing_check
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/vibeverse-release.jks"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            if [ "${{ inputs.build_type || 'debug' }}" = "release" ]; then
+              echo "::warning::Android release signing secrets missing — building Debug APK only and reporting Release signing as PENDING."
+            fi
+          fi
+
+      - name: Build Debug APK
+        id: debug_build
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Stage and verify Debug APK
+        id: verify_debug
+        run: |
+          mkdir -p build-artifacts/android/debug
+          APK_SRC=$(find android/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)
+          if [ -z "$APK_SRC" ] || [ ! -f "$APK_SRC" ]; then
+            echo "ERROR: No debug APK produced." >&2
+            exit 1
+          fi
+          cp "$APK_SRC" build-artifacts/android/debug/VibeVerse-debug.apk
+          bash scripts/verify-artifact.sh apk build-artifacts/android/debug/VibeVerse-debug.apk com.vibeverse.camera debug-signed
+          SHA=$(sha256sum build-artifacts/android/debug/VibeVerse-debug.apk | awk '{print $1}')
+          BYTES=$(wc -c < build-artifacts/android/debug/VibeVerse-debug.apk | tr -d ' ')
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Debug APK artifact
+        id: upload_debug
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeVerse-Android-APK-Debug
+          path: build-artifacts/android/debug/VibeVerse-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build Signed Release APK & AAB (when credentials exist)
+        id: release_build
+        if: steps.signing_check.outputs.ready == 'true' && (inputs.build_type == 'release')
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/vibeverse-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
+
+      - name: Stage and verify Release APK & AAB
+        if: steps.release_build.outcome == 'success'
+        run: |
+          mkdir -p build-artifacts/android/release
+          REL_APK=$(find android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1 || true)
+          REL_AAB=$(find android/app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' | head -n 1 || true)
+          if [ -n "$REL_APK" ]; then
+            cp "$REL_APK" build-artifacts/android/release/VibeVerse-release.apk
+            bash scripts/verify-artifact.sh apk build-artifacts/android/release/VibeVerse-release.apk com.vibeverse.camera release-signed
+          fi
+          if [ -n "$REL_AAB" ]; then
+            cp "$REL_AAB" build-artifacts/android/release/VibeVerse-release.aab
+            bash scripts/verify-artifact.sh aab build-artifacts/android/release/VibeVerse-release.aab com.vibeverse.camera release-signed
+          fi
+
+      - name: Upload Signed Release APK
+        id: upload_release_apk
+        if: steps.release_build.outcome == 'success' && hashFiles('build-artifacts/android/release/VibeVerse-release.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeVerse-Android-APK-Release
+          path: build-artifacts/android/release/VibeVerse-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Signed Release AAB
+        id: upload_release_aab
+        if: steps.release_build.outcome == 'success' && hashFiles('build-artifacts/android/release/VibeVerse-release.aab') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeVerse-Android-AAB
+          path: build-artifacts/android/release/VibeVerse-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write Android status manifest
+        id: status_out
+        if: always()
+        run: |
+          mkdir -p build-artifacts/reports
+          BUILD_TYPE="${{ inputs.build_type || 'debug' }}"
+          DL_URL="${{ steps.upload_release_apk.outputs.artifact-url || steps.upload_debug.outputs.artifact-url }}"
+          ART_NAME="VibeVerse-Android-APK-Debug"
+          FILE_NAME="VibeVerse-debug.apk"
+          SIG_STATUS="debug-signed"
+          STATUS="FAILED"
+          BLOCKER=""
+
+          if [ "${{ steps.release_build.outcome }}" = "success" ] && [ -f build-artifacts/android/release/VibeVerse-release.apk ]; then
+            ART_NAME="VibeVerse-Android-APK-Release"
+            FILE_NAME="VibeVerse-release.apk"
+            SIG_STATUS="release-signed"
+            STATUS="SUCCESS"
+          elif [ "${{ steps.upload_debug.outcome }}" = "success" ]; then
+            STATUS="SUCCESS"
+            if [ "$BUILD_TYPE" = "release" ] && [ "${{ steps.signing_check.outputs.ready }}" != "true" ]; then
+              SIG_STATUS="debug-signed (release signing pending)"
+              BLOCKER="Release signing secrets missing (ANDROID_KEYSTORE_BASE64 / PASSWORD / ALIAS / KEY_PASSWORD). Debug APK generated."
+            fi
+          else
+            BLOCKER="Android Gradle build or verification failed. Check workflow logs."
+          fi
+
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          echo "download_url=$DL_URL" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=$ART_NAME" >> "$GITHUB_OUTPUT"
+
+          cat > build-artifacts/reports/status-android.json <<EOF
+          {
+            "platform": "android",
+            "status": "$STATUS",
+            "packageType": "APK/AAB",
+            "fileName": "$FILE_NAME",
+            "sizeBytes": ${{ steps.verify_debug.outputs.bytes || 0 }},
+            "sha256": "${{ steps.verify_debug.outputs.sha256 }}",
+            "signatureStatus": "$SIG_STATUS",
+            "artifactName": "$ART_NAME",
+            "downloadUrl": "${DL_URL}",
+            "blocker": "$BLOCKER"
+          }
+          EOF
+
+      - name: Upload Android report metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeVerse-Report-Android
+          path: build-artifacts/reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Clean up ephemeral keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/vibeverse-release.jks"

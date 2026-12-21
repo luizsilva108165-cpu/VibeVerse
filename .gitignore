@@ -7,12 +7,41 @@ coverage/
 .env*
 !.env.example
 
-# Android local build outputs & signing secrets
+# Build artifacts & generated native binaries (never commit to source repo)
+build-artifacts/
+*.apk
+*.aab
+*.ipa
+*.hap
+*.hsp
+*.xcarchive
+
+# Signing secrets, keystores, certificates, provisioning profiles
 *.jks
 *.keystore
+*.p12
+*.p8
+*.p7b
+*.cer
+*.csr
+*.mobileprovision
 android/keystore.properties
+
+# Android local build outputs
 android/local.properties
 android/.gradle/
 android/build/
 android/app/build/
 android/capacitor-cordova-android-plugins/build/
+
+# iOS local build outputs
+ios/App/build/
+ios/App/DerivedData/
+ios/App/Pods/
+
+# HarmonyOS local build outputs
+harmonyos/.hvigor/
+harmonyos/build/
+harmonyos/entry/build/
+harmonyos/entry/.preview/
+harmonyos/oh_modules/

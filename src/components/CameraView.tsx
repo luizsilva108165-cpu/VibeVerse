@@ -7,7 +7,6 @@ import {
   Upload,
   Sparkles,
   SlidersHorizontal,
-  Square,
   AlertCircle,
   Download,
   Save,
@@ -21,6 +20,7 @@ import {
   Moon,
   Aperture,
   Grip,
+  Settings,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -126,6 +126,11 @@ import { SwipeableModeSelector } from './camera/SwipeableModeSelector';
 import { SixDotSettingsDrawer } from './camera/SixDotSettingsDrawer';
 import { LevelIndicator } from './camera/LevelIndicator';
 import { CameraControlCapsule } from './camera/CameraControlCapsule';
+import { ScreenFlashOverlay } from './camera/ScreenFlashOverlay';
+import {
+  executeScreenFlashCapture,
+  type ScreenFlashPhase,
+} from '../services/hardware/nativeCameraBridge';
 import {
   AdaptivePerformanceManager,
   type PerformanceSnapshot,
@@ -138,6 +143,23 @@ import {
   type HardwareLayoutInfo,
 } from '../services/hardwareControlBridge';
 import { DEFAULT_TOP_BAR_CONTROLS } from '../services/settingsService';
+import { PostCaptureEnhancePill } from './camera/PostCaptureEnhancePill';
+import type { PostCaptureEnhanceStatus } from '../types/aiPhoto';
+import { savePhotoVersionRecord } from '../services/aiPhotoService';
+import { enhancePhotoLocally } from '../services/imaging/LocalImageEnhancementService';
+import { UnifiedEffectShutterBar } from './camera/UnifiedEffectShutterBar';
+import { EffectsLibraryDrawer } from './camera/EffectsLibraryDrawer';
+import {
+  recordRecentEffectId,
+  resolveActiveUnifiedEffectId,
+} from '../services/effects/EffectRegistry';
+import { resolveUnifiedSelectionPatch } from '../services/effects/EffectEngine';
+import type { UnifiedEffectItem } from '../services/effects/EffectTypes';
+import { ThreeAROverlayRenderer } from '../services/ar/three/ThreeAROverlayRenderer';
+import type { ThreeDModelId } from '../services/ar/three/accessoryGeometryFactory';
+import { FaceProfileMatcher } from '../services/effects/calibration/FaceProfileMatcher';
+import type { FaceCalibrationProfile } from '../services/effects/calibration/FaceCalibrationTypes';
+import { NewFaceDetectedPopup } from './calibration/NewFaceDetectedPopup';
 
 interface CameraViewProps {
   settings: AppSettings;
@@ -167,6 +189,10 @@ interface CameraViewProps {
   onOpenBeauty: () => void;
   onOpenEffects: () => void;
   onOpenSettings: () => void;
+  onOpenAIStudio?: (sourceItem: MediaItem, enhancedItem?: MediaItem | null) => void;
+  calibrationProfiles?: FaceCalibrationProfile[];
+  activeCalibrationProfile?: FaceCalibrationProfile | null;
+  onOpenCalibration?: () => void;
 }
 
 const ASPECT_RATIOS: AspectRatioKey[] = ['3:4', '1:1', '4:3', '9:16', '16:9'];
@@ -266,6 +292,10 @@ export function CameraView({
   onOpenBeauty,
   onOpenEffects,
   onOpenSettings,
+  onOpenAIStudio,
+  calibrationProfiles = [],
+  activeCalibrationProfile = null,
+  onOpenCalibration,
 }: CameraViewProps) {
   const videoPreset: VideoResolutionPresetId = settings.videoQualityPreset || 'auto';
   const videoFps: VideoFrameRateOption = settings.videoFrameRate || 30;
@@ -277,6 +307,7 @@ export function CameraView({
     facing,
     state: cameraState,
     error: cameraError,
+    permissionDenied,
     zoom,
     torchOn,
     capabilities,
@@ -296,6 +327,9 @@ export function CameraView({
     toggleTorch,
     applyFocusPoint,
     applyExposure,
+    openPermissionSettings,
+    prepareScreenFlash,
+    restoreScreenFlash,
   } = useCamera({
     fallbackResolution: settings.videoResolution,
     preferredRearCameraId: settings.preferredRearCameraId,
@@ -327,6 +361,14 @@ export function CameraView({
   const workCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const portraitScratchRef = useRef<HTMLCanvasElement | null>(null);
   const compositeCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const threeARRendererRef = useRef<ThreeAROverlayRenderer | null>(null);
+  const faceMatcherRef = useRef<FaceProfileMatcher>(new FaceProfileMatcher(8, 10));
+  const popupCooldownUntilRef = useRef<number>(0);
+  const [newFacePopupVisible, setNewFacePopupVisible] = useState(false);
+  const calibrationProfilesRef = useRef<FaceCalibrationProfile[]>(calibrationProfiles);
+  const activeCalibrationRef = useRef<FaceCalibrationProfile | null>(activeCalibrationProfile);
+  calibrationProfilesRef.current = calibrationProfiles;
+  activeCalibrationRef.current = activeCalibrationProfile;
   const stageRef = useRef<HTMLDivElement | null>(null);
   const topToolbarRef = useRef<HTMLDivElement | null>(null);
   const bottomControlsRef = useRef<HTMLDivElement | null>(null);
@@ -348,6 +390,138 @@ export function CameraView({
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef<number>(1);
   const holdTimerRef = useRef<number | null>(null);
+  const enhancingRef = useRef<boolean>(false);
+  const enhanceAbortRef = useRef<AbortController | null>(null);
+  const [postCapturePhoto, setPostCapturePhoto] = useState<MediaItem | null>(null);
+  const [postCaptureEnhanced, setPostCaptureEnhanced] = useState<MediaItem | null>(null);
+  const [enhanceStatus, setEnhanceStatus] = useState<PostCaptureEnhanceStatus>('hidden');
+  const [enhanceMessage, setEnhanceMessage] = useState<string | null>(null);
+  const [effectsLibraryOpen, setEffectsLibraryOpen] = useState(false);
+
+  const activeUnifiedEffectId = resolveActiveUnifiedEffectId({
+    activeFilterId,
+    activeLensId,
+    activeEffectId,
+  });
+
+  const handleSelectUnifiedEffect = useCallback(
+    (item: UnifiedEffectItem) => {
+      const patch = resolveUnifiedSelectionPatch(item);
+      onSelectFilter(patch.filterId);
+      onSelectLens(patch.lensId);
+      onSelectEffect(patch.effectId);
+      if (item.id !== 'none') {
+        recordRecentEffectId(item.id);
+      }
+    },
+    [onSelectEffect, onSelectFilter, onSelectLens]
+  );
+
+  const registerPostCapturePhoto = useCallback((capturedItem: MediaItem) => {
+    if (enhancingRef.current) return;
+    setPostCapturePhoto(capturedItem);
+    setPostCaptureEnhanced(null);
+    setEnhanceMessage(null);
+    setEnhanceStatus('visible');
+  }, []);
+
+  const runPostCaptureEnhance = useCallback(
+    async (targetItem: MediaItem) => {
+      if (enhancingRef.current) return;
+      if (!targetItem.blob) {
+        setEnhanceMessage('Imagem indisponível para melhoria');
+        setEnhanceStatus('error');
+        return;
+      }
+
+      enhancingRef.current = true;
+      setEnhanceStatus('processing');
+      setEnhanceMessage('Analisando foto no dispositivo…');
+
+      const controller = new AbortController();
+      enhanceAbortRef.current = controller;
+
+      try {
+        // 100% LOCAL VibeVerse Smart Enhance: zero network requests, zero cloud uploads, zero API keys
+        const result = await enhancePhotoLocally(targetItem.blob, {
+          mode: 'smart',
+          signal: controller.signal,
+          onProgress: (_stage, _pct, label) => {
+            setEnhanceMessage(label);
+          },
+        });
+
+        // Preserve original photo separately if auto-save was off
+        if (!settings.autoSaveCaptures) {
+          await saveMediaItem(targetItem);
+          onMediaSaved(targetItem);
+        }
+
+        const enhancedItem: MediaItem = {
+          id: generateMediaId('photo'),
+          type: 'photo',
+          title: `${targetItem.title} · Smart`,
+          blob: result.blob,
+          mimeType: result.mimeType,
+          width: result.width,
+          height: result.height,
+          createdAt: Date.now(),
+          favorite: false,
+          edited: true,
+          filterId: targetItem.filterId,
+          effectId: targetItem.effectId,
+          lensId: targetItem.lensId,
+          simulationId: targetItem.simulationId,
+          source: 'studio',
+          sourceMediaId: targetItem.id,
+        };
+
+        await saveMediaItem(enhancedItem);
+        savePhotoVersionRecord({
+          id: generateMediaId('lver'),
+          rootMediaId: targetItem.id,
+          parentVersionId: null,
+          mediaId: enhancedItem.id,
+          kind: 'enhanced-local',
+          label: `Smart Enhance (${result.engineUsed === 'webgl2' ? 'GPU' : 'Local'})`,
+          modelUsed: `local-${result.engineUsed}-${result.profile}`,
+          width: enhancedItem.width,
+          height: enhancedItem.height,
+          mimeType: enhancedItem.mimeType,
+          sizeBytes: result.blob.size,
+          createdAt: enhancedItem.createdAt,
+          isGeneratedDetails: false,
+        });
+        onMediaSaved(enhancedItem);
+        setPostCaptureEnhanced(enhancedItem);
+        setEnhanceMessage('Foto melhorada (100% local)');
+        setEnhanceStatus('success');
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') {
+          setEnhanceStatus('visible');
+          setEnhanceMessage(null);
+          return;
+        }
+        setEnhanceMessage('Falha ao melhorar foto localmente');
+        setEnhanceStatus('error');
+      } finally {
+        enhancingRef.current = false;
+        enhanceAbortRef.current = null;
+      }
+    },
+    [onMediaSaved, settings.autoSaveCaptures]
+  );
+
+  const handleAcceptPostCaptureEnhance = useCallback(() => {
+    if (!postCapturePhoto || enhancingRef.current) return;
+    void runPostCaptureEnhance(postCapturePhoto);
+  }, [postCapturePhoto, runPostCaptureEnhance]);
+
+  useEffect(() => {
+    return () => {
+      enhanceAbortRef.current?.abort();
+    };
+  }, []);
   const holdRecordingRef = useRef<boolean>(false);
 
   const [mode, setMode] = useState<CameraMode>('photo');
@@ -398,6 +572,7 @@ export function CameraView({
 
   const [countdown, setCountdown] = useState<number | null>(null);
   const [shutterFlash, setShutterFlash] = useState(false);
+  const [screenFlashPhase, setScreenFlashPhase] = useState<ScreenFlashPhase>('idle');
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [previewClip, setPreviewClip] = useState<{
@@ -615,6 +790,8 @@ export function CameraView({
       arProviderRef.current = null;
       portraitSegmenterRef.current?.dispose();
       portraitSegmenterRef.current = null;
+      threeARRendererRef.current?.dispose();
+      threeARRendererRef.current = null;
       timelapseRef.current?.clear();
       timelapseRef.current = null;
       clearARParticles();
@@ -960,17 +1137,57 @@ export function CameraView({
                           sourceCrop: crop,
                         });
                       } else {
-                        renderAREffectsOnCanvas({
-                          ctx: sctx,
-                          width: workW,
-                          height: workH,
-                          faces,
-                          lens: activeLens,
-                          intensityPct: lensIntensity,
-                          mirrored: mirrorX,
-                          timeSeconds: timeSec,
-                          sourceCrop: crop,
-                        });
+                        const modelId = activeLens.threeDModelId as ThreeDModelId | undefined;
+                        if (modelId && activeLens.layers.includes('three-d-accessory')) {
+                          if (!threeARRendererRef.current) {
+                            threeARRendererRef.current = new ThreeAROverlayRenderer();
+                          }
+                          threeARRendererRef.current.compositeOntoCanvas(
+                            sctx,
+                            workW,
+                            workH,
+                            faces,
+                            modelId,
+                            {
+                              intensity: Math.max(0.25, lensIntensity / 100),
+                              mirrored: mirrorX,
+                              timeSeconds: timeSec,
+                              sourceCrop: {
+                                sx,
+                                sy,
+                                sw,
+                                sh,
+                                srcW: video.videoWidth || workW,
+                                srcH: video.videoHeight || workH,
+                              },
+                              calibration: activeCalibrationRef.current?.anchorOffsets,
+                            }
+                          );
+                        } else {
+                          renderAREffectsOnCanvas({
+                            ctx: sctx,
+                            width: workW,
+                            height: workH,
+                            faces,
+                            lens: activeLens,
+                            intensityPct: lensIntensity,
+                            mirrored: mirrorX,
+                            timeSeconds: timeSec,
+                            sourceCrop: crop,
+                          });
+                        }
+                      }
+                      // Lightweight multi-frame second-person check when calibrated profiles exist
+                      const savedProfiles = calibrationProfilesRef.current;
+                      if (
+                        savedProfiles.length > 0 &&
+                        !isRecording &&
+                        Date.now() > popupCooldownUntilRef.current
+                      ) {
+                        const match = faceMatcherRef.current.evaluate(faces, savedProfiles);
+                        if (match.shouldOfferCalibration) {
+                          setNewFacePopupVisible(true);
+                        }
                       }
                     }
                   }
@@ -1229,6 +1446,19 @@ export function CameraView({
     }
   };
 
+  const handleCycleScreenFlash = () => {
+    const current: FlashMode = settings.screenFlashMode || 'auto';
+    const next: FlashMode = current === 'off' ? 'on' : current === 'on' ? 'auto' : 'off';
+    onUpdateSettings({ screenFlashMode: next });
+    showTransientNote(
+      next === 'on'
+        ? 'Flash de tela frontal ativado'
+        : next === 'auto'
+          ? 'Flash de tela frontal automático'
+          : 'Flash de tela frontal desativado'
+    );
+  };
+
   const handleCycleTimer = () => {
     const idx = TIMER_OPTIONS.indexOf(timerSec);
     setTimerSec(TIMER_OPTIONS[(idx + 1) % TIMER_OPTIONS.length]);
@@ -1283,7 +1513,7 @@ export function CameraView({
     if (!video || cameraState !== 'live' || isCapturing) return;
 
     setIsCapturing(true);
-    try {
+    const captureSingleFrame = async () => {
       const modeAdjustments: StudioAdjustments = {
         ...DEFAULT_STUDIO_ADJUSTMENTS,
         exposure:
@@ -1422,17 +1652,45 @@ export function CameraView({
                     sourceCrop: crop,
                   });
                 } else {
-                  renderAREffectsOnCanvas({
-                    ctx: cctx,
-                    width: cw,
-                    height: ch,
-                    faces: lastFacesRef.current,
-                    lens: activeLens,
-                    intensityPct: lensIntensity,
-                    mirrored: mirrorX,
-                    timeSeconds: performance.now() / 1000,
-                    sourceCrop: crop,
-                  });
+                  const modelId = activeLens.threeDModelId as ThreeDModelId | undefined;
+                  if (modelId && activeLens.layers.includes('three-d-accessory')) {
+                    if (!threeARRendererRef.current) {
+                      threeARRendererRef.current = new ThreeAROverlayRenderer();
+                    }
+                    threeARRendererRef.current.compositeOntoCanvas(
+                      cctx,
+                      cw,
+                      ch,
+                      lastFacesRef.current,
+                      modelId,
+                      {
+                        intensity: Math.max(0.25, lensIntensity / 100),
+                        mirrored: mirrorX,
+                        timeSeconds: performance.now() / 1000,
+                        sourceCrop: {
+                          sx,
+                          sy,
+                          sw,
+                          sh,
+                          srcW: video.videoWidth || cw,
+                          srcH: video.videoHeight || ch,
+                        },
+                        calibration: activeCalibrationRef.current?.anchorOffsets,
+                      }
+                    );
+                  } else {
+                    renderAREffectsOnCanvas({
+                      ctx: cctx,
+                      width: cw,
+                      height: ch,
+                      faces: lastFacesRef.current,
+                      lens: activeLens,
+                      intensityPct: lensIntensity,
+                      mirrored: mirrorX,
+                      timeSeconds: performance.now() / 1000,
+                      sourceCrop: crop,
+                    });
+                  }
                 }
               }
             }
@@ -1499,6 +1757,7 @@ export function CameraView({
             triggerDownload(nativeBlob, buildExportFilename(item.title, item.mimeType));
             showTransientNote(`Foto baixada (${item.width}×${item.height})`);
           }
+          registerPostCapturePhoto(item);
           return;
         }
       }
@@ -1569,9 +1828,34 @@ export function CameraView({
         triggerDownload(blob, buildExportFilename(item.title, item.mimeType));
         showTransientNote('Foto baixada');
       }
+      registerPostCapturePhoto(item);
+    };
+
+    try {
+      const screenFlashMode: FlashMode = settings.screenFlashMode || 'auto';
+      const shouldUseScreenFlash =
+        facing === 'user' && screenFlashMode !== 'off' && mode !== 'night';
+
+      if (shouldUseScreenFlash) {
+        const result = await executeScreenFlashCapture({
+          onPhaseChange: setScreenFlashPhase,
+          prepareBrightness: prepareScreenFlash,
+          restoreBrightness: restoreScreenFlash,
+          waitMs: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
+          capture: captureSingleFrame,
+          settleDelayMs: 190,
+          holdAfterCaptureMs: 90,
+        });
+        if (!result.ok && result.error) {
+          throw result.error;
+        }
+      } else {
+        await captureSingleFrame();
+      }
     } catch (err) {
       perfManagerRef.current.recordError('photo-capture', err);
       setNightProgress(null);
+      setScreenFlashPhase('idle');
       showTransientNote('Erro ao capturar foto — tente novamente');
     } finally {
       setIsCapturing(false);
@@ -1607,6 +1891,9 @@ export function CameraView({
     photoCapability.usesImageCaptureApi,
     captureNativeHighResPhoto,
     activeDevice?.displayName,
+    prepareScreenFlash,
+    restoreScreenFlash,
+    registerPostCapturePhoto,
   ]);
 
   const handleToggleRecording = useCallback(async () => {
@@ -1862,6 +2149,9 @@ export function CameraView({
 
   return (
     <div className="relative w-full max-w-full min-w-0 h-full min-h-0 overflow-hidden flex flex-col lg:flex-row box-border">
+      {/* Front-camera full-screen white illumination overlay (strictly hidden when idle) */}
+      <ScreenFlashOverlay phase={screenFlashPhase} />
+
       {/* === LAYER 1 (z-0): Fundo ao vivo desfocado em tela cheia (mesma câmera, filtro e lente AR) === */}
       <div
         aria-hidden="true"
@@ -1989,78 +2279,65 @@ export function CameraView({
                   </span>
                 )}
               </>
-            ) : cameraState === 'idle' ? (
-              <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-5 text-center bg-[#111317]/60 backdrop-blur-md">
-                <img
-                  src="/assets/aistudio/Gemini_Generated_Image_0aa2ee479241190b_bb7fd6e4.jpeg"
-                  alt="VibeVerse"
-                  className="w-16 h-16 sm:w-[72px] sm:h-[72px] object-contain shrink-0"
-                />
-                <div className="space-y-1 max-w-[250px]">
-                  <h1 className="text-base font-semibold text-[#F0F1F3]">Visor ao vivo</h1>
-                  <p className="text-[11px] text-[#C4C8CE] leading-relaxed">
-                    Ative a câmera para ver o fundo desfocado em tempo real, filtros e lentes AR.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => startCamera(facing)}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl glass-button-active text-xs font-medium"
-                  >
-                    <Camera className="w-3.5 h-3.5" />
-                    <span>Ativar câmera</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onOpenStudio}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl glass-button text-xs font-medium"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Estúdio</span>
-                  </button>
-                </div>
-              </div>
-            ) : cameraState === 'initializing' ? (
-              <div className="w-full h-full flex flex-col items-center justify-center gap-2.5 p-5 text-center bg-[#111317]/60 backdrop-blur-md">
+            ) : cameraState === 'idle' || cameraState === 'initializing' ? (
+              <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-[#08090B]/88 backdrop-blur-xl">
                 <img
                   src="/assets/aistudio/Gemini_Generated_Image_0aa2ee479241190b_bb7fd6e4.jpeg"
                   alt="VibeVerse"
                   className="w-16 h-16 object-contain shrink-0 animate-pulse"
                 />
-                <p className="text-sm font-medium text-[#F0F1F3]">Conectando à câmera…</p>
-                <p className="text-[11px] text-[#C4C8CE]/80 max-w-[220px]">
-                  Autorize o acesso para ativar o visor e os efeitos em tempo real.
-                </p>
+                <div className="space-y-1 max-w-[240px]">
+                  <p className="text-sm font-medium text-[#F0F1F3]">Preparando câmera…</p>
+                  <p className="text-[11px] text-[#858B94] leading-relaxed">
+                    Iniciando o visor ao vivo automaticamente.
+                  </p>
+                </div>
               </div>
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-5 text-center bg-[#111317]/60 backdrop-blur-md">
-                <div className="w-11 h-11 rounded-2xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-[#F0F1F3]">
+              <div className="w-full h-full flex flex-col items-center justify-center gap-3.5 p-6 text-center bg-[#08090B]/90 backdrop-blur-xl">
+                <div className="w-12 h-12 rounded-2xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-[#F0F1F3]">
                   <AlertCircle className="w-5 h-5" strokeWidth={1.7} />
                 </div>
-                <div className="space-y-1 max-w-[250px]">
+                <div className="space-y-1 max-w-[270px]">
                   <h2 className="text-sm font-semibold text-[#F0F1F3]">
                     {cameraError?.title || 'Câmera indisponível'}
                   </h2>
-                  <p className="text-[11px] text-[#C4C8CE] leading-relaxed">
+                  <p className="text-[12px] text-[#C4C8CE] leading-relaxed">
                     {cameraError?.message}
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center justify-center gap-2">
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                  {permissionDenied && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const opened = await openPermissionSettings();
+                        if (!opened) {
+                          showTransientNote('Abra as configurações de permissão do navegador/sistema.');
+                        }
+                      }}
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full bg-[#F0F1F3] text-[#08090B] text-xs font-semibold hover:bg-white active:scale-95 transition-all"
+                    >
+                      <Settings className="w-4 h-4" />
+                      <span>Abrir ajustes</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => startCamera(facing)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl glass-button-active text-xs font-medium"
+                    className={`inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-xs font-medium active:scale-95 transition-all ${
+                      permissionDenied ? 'glass-button' : 'bg-[#F0F1F3] text-[#08090B] font-semibold hover:bg-white'
+                    }`}
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Tentar</span>
+                    <RefreshCw className="w-4 h-4" />
+                    <span>Tentar novamente</span>
                   </button>
                   <button
                     type="button"
                     onClick={onOpenStudio}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl glass-button text-xs font-medium"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full glass-button text-xs font-medium"
                   >
-                    <Upload className="w-3.5 h-3.5" />
+                    <Upload className="w-4 h-4" />
                     <span>Estúdio</span>
                   </button>
                 </div>
@@ -2087,11 +2364,13 @@ export function CameraView({
           <div ref={topToolbarRef} className="w-full max-w-full min-w-0 pointer-events-auto">
             <CameraTopBar
               visibleControls={settings.topBarControls || DEFAULT_TOP_BAR_CONTROLS}
+              isFrontCamera={facing === 'user'}
               isVideoMode={activeModeMeta.supportedMedia === 'video'}
               isRecording={isRecording}
               recordingDurationSec={recordingSeconds}
               isPaused={isRecordingPaused}
               flashMode={flashMode}
+              screenFlashMode={settings.screenFlashMode || 'auto'}
               timerSeconds={timerSec}
               aspectRatio={aspectRatio}
               exposure={Math.round(foodExposure * 10)}
@@ -2114,6 +2393,7 @@ export function CameraView({
                       : 'loading'
               }
               onCycleFlash={handleCycleFlash}
+              onCycleScreenFlash={handleCycleScreenFlash}
               onCycleTimer={handleCycleTimer}
               onCycleAspect={() => {
                 const idx = ASPECT_RATIOS.indexOf(aspectRatio);
@@ -2337,6 +2617,44 @@ export function CameraView({
               </div>
             )}
 
+            {/* Post-capture AI enhancement suggestion positioned slightly above zoom controls */}
+            {cameraState === 'live' && !isRecording && !timelapseActive && postCapturePhoto && (
+              <PostCaptureEnhancePill
+                status={enhanceStatus}
+                statusMessage={enhanceMessage}
+                onAccept={handleAcceptPostCaptureEnhance}
+                onDismiss={() => {
+                  setEnhanceStatus('dismissed');
+                  setEnhanceMessage(null);
+                }}
+                onCompare={() => {
+                  if (postCapturePhoto && onOpenAIStudio) {
+                    onOpenAIStudio(postCapturePhoto, postCaptureEnhanced);
+                  } else if (postCapturePhoto) {
+                    onOpenGallery();
+                  }
+                }}
+              />
+            )}
+
+            {/* Compact dismissible second-person detection popup (never blocks shutter or recording) */}
+            {cameraState === 'live' && !isRecording && !timelapseActive && (
+              <NewFaceDetectedPopup
+                visible={newFacePopupVisible}
+                onCalibrate={() => {
+                  setNewFacePopupVisible(false);
+                  popupCooldownUntilRef.current = Date.now() + 30_000;
+                  faceMatcherRef.current.reset();
+                  onOpenCalibration?.();
+                }}
+                onDismiss={() => {
+                  setNewFacePopupVisible(false);
+                  popupCooldownUntilRef.current = Date.now() + 5 * 60_000;
+                  faceMatcherRef.current.reset();
+                }}
+              />
+            )}
+
             {/* Prompt 03.3: Seletor compacto de lentes físicas + zoom no sensor atual */}
             {cameraState === 'live' && (
               <LensSwitcherBar
@@ -2359,15 +2677,29 @@ export function CameraView({
               />
             )}
 
-            {/* C. Linha Fixa iOS 27 (Galeria | Pausa + Obturador | 6-pontos + Virar) */}
-            <div className="w-full max-w-[360px] flex items-center justify-between px-2 pt-0.5">
-              {/* Esquerda: Miniatura da Galeria */}
-              <div className="w-24 flex items-center justify-start">
+            {/* C. Carrossel Unificado Instagram-style: O efeito selecionado E o obturador são o MESMO botão central */}
+            <div className="w-full max-w-[400px] flex flex-col items-center gap-1 pt-0.5">
+              <UnifiedEffectShutterBar
+                activeUnifiedEffectId={activeUnifiedEffectId}
+                isVideoMode={activeModeMeta.supportedMedia === 'video'}
+                isRecording={isRecording || timelapseActive}
+                disabled={(cameraState !== 'live' && !isRecording && !timelapseActive) || timelapseEncoding || isCapturing}
+                nightBusy={Boolean(nightProgress)}
+                recordingDurationLabel={isRecording ? formatDuration(recordingSeconds) : undefined}
+                onSelectUnifiedEffect={handleSelectUnifiedEffect}
+                onPrimaryShutter={handlePrimaryShutter}
+                onShutterPointerDown={handleShutterPointerDown}
+                onShutterPointerUp={handleShutterPointerUp}
+                onOpenEffectsLibrary={() => setEffectsLibraryOpen(true)}
+              />
+
+              {/* Atalhos auxiliares compactos (Galeria | Pausa | Efeitos | 6-pontos | Virar) */}
+              <div className="w-full max-w-[360px] flex items-center justify-between px-4 -mt-1">
                 <button
                   type="button"
                   onClick={onOpenGallery}
                   aria-label="Abrir Galeria"
-                  className="w-11 h-11 rounded-full overflow-hidden bg-black/45 border border-white/22 flex items-center justify-center shrink-0 hover:bg-white/15 transition-colors"
+                  className="w-11 h-11 rounded-xl overflow-hidden bg-[#08090B]/60 backdrop-blur-xl border border-white/22 flex items-center justify-center shrink-0 hover:bg-white/15 active:scale-95 transition-all shadow-md"
                 >
                   {latestMediaUrl && latestMediaItem?.type === 'photo' ? (
                     <img src={latestMediaUrl} alt="Última captura" className="w-full h-full object-cover" />
@@ -2375,87 +2707,56 @@ export function CameraView({
                     <Images className="w-5 h-5 text-[#F0F1F3]" strokeWidth={1.8} />
                   )}
                 </button>
-              </div>
 
-              {/* Centro: Pausa opcional (durante vídeo) + Obturador */}
-              <div className="flex items-center justify-center gap-3">
-                {isRecording && (
+                <div className="flex items-center gap-2">
+                  {isRecording && (
+                    <button
+                      type="button"
+                      onClick={isRecordingPaused ? resumeRecording : pauseRecording}
+                      aria-label={isRecordingPaused ? 'Retomar gravação' : 'Pausar gravação'}
+                      className="w-10 h-10 rounded-full bg-[#08090B]/65 backdrop-blur-xl border border-white/25 flex items-center justify-center text-[#F0F1F3] hover:bg-white/15 active:scale-95 transition-all"
+                    >
+                      {isRecordingPaused ? (
+                        <Play className="w-4 h-4 fill-[#F0F1F3]" />
+                      ) : (
+                        <Pause className="w-4 h-4 fill-[#F0F1F3]" />
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={isRecordingPaused ? resumeRecording : pauseRecording}
-                    aria-label={isRecordingPaused ? 'Retomar gravação' : 'Pausar gravação'}
-                    className="w-10 h-10 rounded-full bg-black/55 border border-white/22 flex items-center justify-center text-[#F0F1F3] hover:bg-white/15 transition-colors"
+                    onClick={() => setEffectsLibraryOpen(true)}
+                    disabled={isRecording || timelapseActive}
+                    aria-label="Abrir biblioteca completa de efeitos"
+                    className="px-3 h-10 rounded-full bg-[#08090B]/60 backdrop-blur-xl border border-white/18 flex items-center gap-1.5 text-[11px] font-medium text-[#F0F1F3] hover:bg-white/15 active:scale-95 disabled:opacity-35 transition-all"
                   >
-                    {isRecordingPaused ? (
-                      <Play className="w-4 h-4 fill-[#F0F1F3]" />
-                    ) : (
-                      <Pause className="w-4 h-4 fill-[#F0F1F3]" />
-                    )}
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Efeitos</span>
                   </button>
-                )}
+                </div>
 
-                <button
-                  type="button"
-                  onClick={handlePrimaryShutter}
-                  onPointerDown={handleShutterPointerDown}
-                  onPointerUp={handleShutterPointerUp}
-                  onPointerLeave={handleShutterPointerUp}
-                  disabled={(cameraState !== 'live' && !isRecording && !timelapseActive) || timelapseEncoding || isCapturing}
-                  aria-label={
-                    isRecording || timelapseActive
-                      ? 'Parar captura'
-                      : activeModeMeta.supportedMedia === 'video'
-                        ? 'Iniciar gravação'
-                        : 'Capturar foto'
-                  }
-                  className={`w-[70px] h-[70px] sm:w-[74px] sm:h-[74px] rounded-full p-1 border-[3px] transition-transform active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed select-none touch-none shadow-[0_6px_24px_rgba(0,0,0,0.45)] ${
-                    activeModeMeta.supportedMedia === 'video' || isRecording || timelapseActive
-                      ? 'border-[#F0F1F3]/95'
-                      : 'border-[#F0F1F3]/95'
-                  }`}
-                >
-                  {activeModeMeta.supportedMedia === 'video' || isRecording || timelapseActive ? (
-                    <div
-                      className={`w-full h-full flex items-center justify-center bg-rose-500 transition-all ${
-                        isRecording || timelapseActive ? 'rounded-xl scale-60' : 'rounded-full'
-                      }`}
-                    >
-                      {(isRecording || timelapseActive) && (
-                        <Square className="w-4 h-4 text-[#F0F1F3] fill-[#F0F1F3]" />
-                      )}
-                    </div>
-                  ) : (
-                    <div
-                      className={`w-full h-full rounded-full transition-colors ${
-                        nightProgress ? 'bg-[#C4C8CE] animate-pulse' : 'bg-[#F0F1F3]/96 hover:bg-white'
-                      }`}
-                    />
-                  )}
-                </button>
-              </div>
-
-              {/* Direita: Botão 6-pontos (ajustes contextuais) + Virar câmera */}
-              <div className="w-24 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDiagDefaultOpen(false);
-                    setSixDotOpen(true);
-                  }}
-                  aria-label="Mais controles da câmera"
-                  className="w-10 h-10 rounded-full bg-black/45 border border-white/18 flex items-center justify-center text-[#F0F1F3] hover:bg-white/15 shrink-0 transition-colors"
-                >
-                  <Grip className="w-4.5 h-4.5" strokeWidth={1.9} />
-                </button>
-                <button
-                  type="button"
-                  onClick={switchCamera}
-                  disabled={isRecording || timelapseActive}
-                  aria-label="Trocar câmera frontal e traseira"
-                  className="w-11 h-11 rounded-full bg-black/45 border border-white/22 flex items-center justify-center text-[#F0F1F3] hover:bg-white/15 disabled:opacity-35 shrink-0 transition-colors"
-                >
-                  <RotateCw className="w-5 h-5" strokeWidth={1.9} />
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDiagDefaultOpen(false);
+                      setSixDotOpen(true);
+                    }}
+                    aria-label="Mais controles da câmera"
+                    className="w-10 h-10 rounded-full bg-[#08090B]/60 backdrop-blur-xl border border-white/18 flex items-center justify-center text-[#F0F1F3] hover:bg-white/15 active:scale-95 shrink-0 transition-all"
+                  >
+                    <Grip className="w-4 h-4" strokeWidth={1.9} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={switchCamera}
+                    disabled={isRecording || timelapseActive}
+                    aria-label="Trocar câmera frontal e traseira"
+                    className="w-11 h-11 rounded-full bg-[#08090B]/60 backdrop-blur-xl border border-white/22 flex items-center justify-center text-[#F0F1F3] hover:bg-white/15 active:scale-95 disabled:opacity-35 shrink-0 transition-all"
+                  >
+                    <RotateCw className="w-4.5 h-4.5" strokeWidth={1.9} />
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -2915,6 +3216,15 @@ export function CameraView({
           </div>
         </div>
       )}
+
+      {/* Biblioteca unificada de efeitos & lentes AR (Phase 63843) */}
+      <EffectsLibraryDrawer
+        isOpen={effectsLibraryOpen}
+        activeEffectId={activeUnifiedEffectId}
+        onSelectEffect={handleSelectUnifiedEffect}
+        onClose={() => setEffectsLibraryOpen(false)}
+        onOpenCalibration={onOpenCalibration}
+      />
     </div>
   );
 }

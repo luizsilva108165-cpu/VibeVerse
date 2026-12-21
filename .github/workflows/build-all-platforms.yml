@@ -1,0 +1,195 @@
+name: VibeVerse Build Center (All Platforms)
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Target platform(s)"
+        required: true
+        type: choice
+        options:
+          - all
+          - android
+          - ios
+          - harmonyos
+        default: all
+      build_type:
+        description: "Build configuration (default debug; release requires signing secrets)"
+        required: true
+        type: choice
+        options:
+          - debug
+          - release
+        default: debug
+      version_name:
+        description: "Application version (e.g. 1.0.0)"
+        required: false
+        type: string
+        default: "1.0.0"
+      build_number:
+        description: "Build number"
+        required: false
+        type: string
+        default: "1"
+      publish_release:
+        description: "Publish a GitHub Release with verified artifacts (manual opt-in only)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  shared-prepare:
+    name: Shared Web Preparation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate TypeScript, Tests, Vite Build & HarmonyOS Sync
+        env:
+          BUILD_TYPE: ${{ inputs.build_type }}
+          APP_VERSION: ${{ inputs.version_name }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          SYNC_CAPACITOR: "false"
+        run: |
+          chmod +x scripts/prepare-build.sh scripts/sync-harmonyos.sh
+          bash scripts/prepare-build.sh
+
+      - name: Upload shared preparation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeVerse-Report-Shared
+          path: build-artifacts/reports/shared-prep.json
+          retention-days: 14
+
+  android:
+    name: Android
+    needs: shared-prepare
+    if: inputs.platform == 'all' || inputs.platform == 'android'
+    uses: ./.github/workflows/build-android.yml
+    with:
+      build_type: ${{ inputs.build_type }}
+      version_name: ${{ inputs.version_name }}
+      build_number: ${{ inputs.build_number }}
+    secrets: inherit
+
+  ios:
+    name: iOS
+    needs: shared-prepare
+    if: inputs.platform == 'all' || inputs.platform == 'ios'
+    uses: ./.github/workflows/build-ios.yml
+    with:
+      build_type: ${{ inputs.build_type }}
+      export_method: development
+      version_name: ${{ inputs.version_name }}
+      build_number: ${{ inputs.build_number }}
+    secrets: inherit
+
+  harmonyos:
+    name: HarmonyOS NEXT
+    needs: shared-prepare
+    if: inputs.platform == 'all' || inputs.platform == 'harmonyos'
+    uses: ./.github/workflows/build-harmonyos.yml
+    with:
+      build_type: ${{ inputs.build_type }}
+      version_name: ${{ inputs.version_name }}
+      build_number: ${{ inputs.build_number }}
+    secrets: inherit
+
+  summary:
+    name: Aggregate Build Report & Links
+    needs: [shared-prepare, android, ios, harmonyos]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download platform report metadata
+        uses: actions/download-artifact@v4
+        with:
+          pattern: VibeVerse-Report-*
+          path: build-artifacts/reports
+          merge-multiple: true
+        continue-on-error: true
+
+      - name: Generate unified BUILD_REPORT.md & build-manifest.json
+        env:
+          APP_VERSION: ${{ inputs.version_name }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          BUILD_TYPE: ${{ inputs.build_type }}
+        run: node scripts/generate-build-report.mjs
+
+      - name: Upload unified build report & manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeVerse-Build-Report
+          path: |
+            build-artifacts/reports/build-report.md
+            build-artifacts/reports/build-manifest.json
+            build-artifacts/reports/SHA256SUMS.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
+  optional-release:
+    name: Optional GitHub Release
+    needs: [summary, android, ios, harmonyos]
+    if: inputs.publish_release == true && inputs.build_type == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download verified release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: VibeVerse-*-Release*
+          path: release-assets
+          merge-multiple: true
+        continue-on-error: true
+
+      - name: Download verified IPA / HAP / AAB if present
+        uses: actions/download-artifact@v4
+        with:
+          pattern: VibeVerse-Android-AAB
+          path: release-assets
+          merge-multiple: true
+        continue-on-error: true
+
+      - name: Verify at least one signed release artifact exists before tagging
+        id: check_assets
+        run: |
+          COUNT=$(find release-assets -type f 2>/dev/null | wc -l | tr -d ' ')
+          if [ "$COUNT" -gt 0 ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No signed release artifacts available — skipping GitHub Release creation."
+          fi
+
+      - name: Publish GitHub Release
+        if: steps.check_assets.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: "v${{ inputs.version_name }}-b${{ inputs.build_number }}"
+        run: |
+          gh release create "$TAG" release-assets/* \
+            --title "VibeVerse ${{ inputs.version_name }} (Build ${{ inputs.build_number }})" \
+            --notes "Automated verified release generated from VibeVerse Build Center." \
+            --draft

@@ -19,6 +19,14 @@ import {
   validateAndSanitizeEffectDefinition,
 } from './src/services/aiEffectValidator.ts';
 import type { AIEffectDefinition } from './src/types/aiEffects.ts';
+import {
+  MAX_PHOTO_UPLOAD_BYTES,
+  getAIPhotoCapabilities,
+  handlePhotoAnalyze,
+  handlePhotoEdit,
+  handlePhotoEnhance,
+  handlePhotoUpscale,
+} from './server/aiPhotoService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -248,6 +256,40 @@ async function startServer() {
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true, aiConfigured: Boolean(getGenAIClient()) });
   });
+
+  // VibeVerse AI Photo Intelligence routes (binary image transfers + optional masked JSON edit)
+  const rawImageParser = express.raw({
+    type: ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'],
+    limit: MAX_PHOTO_UPLOAD_BYTES,
+  });
+  const editJsonParser = express.json({ limit: '16mb' });
+
+  app.get('/api/ai/photo/capabilities', (_req: Request, res: Response) => {
+    res.json(getAIPhotoCapabilities());
+  });
+  app.post('/api/ai/photo/analyze', rawImageParser, (req: Request, res: Response) => {
+    void handlePhotoAnalyze(req, res);
+  });
+  app.post('/api/ai/photo/enhance', rawImageParser, (req: Request, res: Response) => {
+    void handlePhotoEnhance(req, res);
+  });
+  app.post('/api/ai/photo/upscale', rawImageParser, (req: Request, res: Response) => {
+    void handlePhotoUpscale(req, res);
+  });
+  app.post(
+    '/api/ai/photo/edit',
+    (req: Request, res: Response, next: NextFunction) => {
+      const ct = String(req.headers['content-type'] || '').toLowerCase();
+      if (ct.includes('application/json')) {
+        editJsonParser(req, res, next);
+      } else {
+        rawImageParser(req, res, next);
+      }
+    },
+    (req: Request, res: Response) => {
+      void handlePhotoEdit(req, res);
+    }
+  );
 
   app.get('/VibeVerse.apk', (_req: Request, res: Response) => {
     const candidates = [

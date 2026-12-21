@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   videoResolution: '1080p',
   defaultTimer: 0,
   autoSaveCaptures: true,
+  screenFlashMode: 'auto',
   preferredRearCameraId: null,
   preferredFrontCameraId: null,
   photoResolutionTier: 'high',

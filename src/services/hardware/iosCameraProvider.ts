@@ -29,14 +29,21 @@ export class IOSAVFoundationProvider implements CameraHardwareProvider {
   readonly kind = 'ios-avfoundation' as const;
 
   getStatus(): HardwareProviderStatus {
+    const capPlugin =
+      typeof window !== 'undefined'
+        ? (window as unknown as {
+            Capacitor?: { Plugins?: { VibeVerseCamera?: unknown } };
+          }).Capacitor?.Plugins?.VibeVerseCamera
+        : undefined;
     const hasBridge =
-      typeof window !== 'undefined' && Boolean(window.__VIBEVERSE_NATIVE_AVFOUNDATION__);
+      typeof window !== 'undefined' &&
+      Boolean(window.__VIBEVERSE_NATIVE_AVFOUNDATION__ || capPlugin);
     return {
       kind: this.kind,
       available: hasBridge,
       reason: hasBridge
         ? undefined
-        : 'Requer plugin nativo Swift AVFoundation (previsto para Etapa 2). Usando fallback Web na Etapa 1.',
+        : 'Requer empacotamento nativo iOS (Swift AVFoundation). Indisponível no navegador.',
       supportsPhysicalMultiCamera: hasBridge,
       supportsSensorArrayMetadata: hasBridge,
       supportsNativeHighResStill: hasBridge,

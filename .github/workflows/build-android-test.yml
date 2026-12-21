@@ -1,0 +1,284 @@
+name: Build Android Test APK (Phase 63845)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "Optional build number label for the test release tag"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-test-apk:
+    name: Build, Verify & Publish VibeVerse Android Test APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Print build environment
+        run: |
+          echo "Repository: ${{ github.repository }}"
+          echo "Ref: ${{ github.ref_name }}"
+          echo "Commit: ${{ github.sha }}"
+          echo "Node: $(node -v)"
+          echo "npm: $(npm -v)"
+          java -version 2>&1
+          echo "ANDROID_HOME=${ANDROID_HOME:-}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            echo "Found package-lock.json -> running npm ci --legacy-peer-deps"
+            npm ci --legacy-peer-deps
+          else
+            echo "No package-lock.json -> running npm install --legacy-peer-deps"
+            npm install --legacy-peer-deps
+          fi
+
+      - name: Type check (TypeScript)
+        run: npx tsc --noEmit
+
+      - name: Run automated test suites
+        run: |
+          npx tsx --test \
+            src/__tests__/advancedAR.test.ts \
+            src/__tests__/effectsEngine.test.ts \
+            src/__tests__/localImaging.test.ts \
+            src/__tests__/cameraEngine.test.ts \
+            src/__tests__/aiPhoto.test.ts
+
+      - name: Build production web bundle (Vite)
+        run: |
+          npm run build
+          rm -f dist/VibeVerse.apk
+          test -f dist/index.html
+          test -f dist/mediapipe/models/face_landmarker.task
+          test -f dist/mediapipe/models/selfie_segmenter.tflite
+          echo "Verified dist/ bundle and local MediaPipe models."
+
+      - name: Sync Capacitor Android project
+        run: |
+          npx cap sync android
+          test -f android/app/src/main/assets/public/index.html
+          test -f android/app/src/main/assets/public/mediapipe/models/face_landmarker.task
+          test -f android/app/src/main/assets/public/mediapipe/models/selfie_segmenter.tflite
+          echo "Verified android/app/src/main/assets/public/ sync and local MediaPipe models."
+
+      - name: Ensure Android SDK platform 36 and build-tools are ready
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -n "$SDK_DIR" ] && command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses >/dev/null 2>&1 || true
+            sdkmanager "platforms;android-36" "platform-tools" || true
+          fi
+
+      - name: Compile Android Debug APK (Gradle)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Stage APK artifact
+        id: stage
+        run: |
+          set -euo pipefail
+          APK_SOURCE="$(find android/app/build/outputs/apk/debug -maxdepth 2 -name '*.apk' -type f | head -n 1 || true)"
+          if [ -z "$APK_SOURCE" ] || [ ! -s "$APK_SOURCE" ]; then
+            echo "ERROR: No non-empty Debug APK found in android/app/build/outputs/apk/debug" >&2
+            find android/app/build/outputs -maxdepth 4 2>/dev/null || true
+            exit 1
+          fi
+          mkdir -p build-artifacts/android
+          APK_DEST="build-artifacts/android/VibeVerse-Android-Test.apk"
+          cp "$APK_SOURCE" "$APK_DEST"
+          APK_BYTES="$(wc -c < "$APK_DEST" | tr -d ' ')"
+          APK_SIZE_HUMAN="$(du -h "$APK_DEST" | cut -f1)"
+          SHA256_HASH="$(sha256sum "$APK_DEST" | awk '{print $1}')"
+          echo "${SHA256_HASH}  VibeVerse-Android-Test.apk" > "${APK_DEST}.sha256"
+
+          BUILD_NUM="${{ inputs.build_number }}"
+          if [ -z "$BUILD_NUM" ]; then
+            BUILD_NUM="${{ github.run_number }}"
+          fi
+          RELEASE_TAG="v1.0.0-android-test.${BUILD_NUM}"
+
+          echo "apk_source=${APK_SOURCE}" >> "$GITHUB_OUTPUT"
+          echo "apk_dest=${APK_DEST}" >> "$GITHUB_OUTPUT"
+          echo "apk_bytes=${APK_BYTES}" >> "$GITHUB_OUTPUT"
+          echo "apk_size_human=${APK_SIZE_HUMAN}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256_HASH}" >> "$GITHUB_OUTPUT"
+          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "build_num=${BUILD_NUM}" >> "$GITHUB_OUTPUT"
+          echo "Staged ${APK_DEST} (${APK_SIZE_HUMAN}, ${APK_BYTES} bytes, SHA-256: ${SHA256_HASH})"
+
+      - name: Verify APK integrity, signature, metadata & contents
+        id: verify
+        run: |
+          set -euo pipefail
+          APK_DEST="${{ steps.stage.outputs.apk_dest }}"
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+
+          echo "=== Archive integrity (unzip -t) ==="
+          unzip -t "$APK_DEST" | tail -n 5
+
+          echo "=== Native ABIs inside lib/ ==="
+          ABIS="$(unzip -Z1 "$APK_DEST" | grep '^lib/' | cut -d/ -f2 | sort -u | paste -sd ', ' - || true)"
+          if [ -z "$ABIS" ]; then
+            ABIS="none (pure JVM/WebView APK — universal)"
+          fi
+          echo "ABIs: ${ABIS}"
+
+          echo "=== Bundled Web & MediaPipe assets ==="
+          unzip -Z1 "$APK_DEST" | grep '^assets/public/' | grep -E 'index\.html|mediapipe/models/' | sort
+
+          APKSIGNER=""
+          AAPT2=""
+          if [ -n "$SDK_DIR" ] && [ -d "$SDK_DIR/build-tools" ]; then
+            APKSIGNER="$(find "$SDK_DIR/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1 || true)"
+            AAPT2="$(find "$SDK_DIR/build-tools" -maxdepth 2 -name aapt2 -type f | sort -V | tail -n 1 || true)"
+          fi
+
+          SIGN_STATUS="UNVERIFIED (apksigner not found)"
+          SIGN_CERT_SUMMARY=""
+          if [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ]; then
+            echo "=== Signature verification (apksigner) ==="
+            VERIFY_OUT="$("$APKSIGNER" verify --verbose --print-certs "$APK_DEST" 2>&1)"
+            echo "$VERIFY_OUT"
+            SIGN_STATUS="VERIFIED (Android Debug Certificate)"
+            SIGN_CERT_SUMMARY="$(echo "$VERIFY_OUT" | grep -E 'Signer #1 certificate (DN|SHA-256 digest)|Verified using v[1-4]' | paste -sd '; ' - || true)"
+          else
+            echo "ERROR: apksigner not found under ${SDK_DIR}/build-tools" >&2
+            exit 1
+          fi
+
+          BADGING_SUMMARY="UNAVAILABLE (aapt2 not found)"
+          if [ -n "$AAPT2" ] && [ -x "$AAPT2" ]; then
+            echo "=== APK Metadata (aapt2 dump badging) ==="
+            BADGING_OUT="$("$AAPT2" dump badging "$APK_DEST" 2>&1)"
+            echo "$BADGING_OUT" | head -n 30
+            BADGING_SUMMARY="$(echo "$BADGING_OUT" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|application-label:)' | paste -sd ' | ' - || true)"
+          fi
+
+          RELEASE_TAG="${{ steps.stage.outputs.release_tag }}"
+          RUN_URL="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          RELEASE_URL="https://github.com/${{ github.repository }}/releases/tag/${RELEASE_TAG}"
+          DIRECT_APK_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/VibeVerse-Android-Test.apk"
+          DIRECT_SHA_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/VibeVerse-Android-Test.apk.sha256"
+
+          cat > build-artifacts/android/build-report.md <<EOF
+          # VibeVerse Android Test APK — Relatório de Build (Phase 63845)
+
+          - **Status:** SUCCESS (Debug APK compilado, assinado e verificado)
+          - **Repositório:** \`${{ github.repository }}\`
+          - **Branch:** \`${{ github.ref_name }}\`
+          - **Commit:** \`${{ github.sha }}\`
+          - **Tag de Release:** \`${RELEASE_TAG}\`
+          - **Arquivo APK:** \`VibeVerse-Android-Test.apk\`
+          - **Tamanho:** ${{ steps.stage.outputs.apk_size_human }} (${{ steps.stage.outputs.apk_bytes }} bytes)
+          - **SHA-256:** \`${{ steps.stage.outputs.sha256 }}\`
+          - **Assinatura:** ${SIGN_STATUS}
+          - **Detalhes do certificado:** ${SIGN_CERT_SUMMARY}
+          - **Metadados (aapt2):** ${BADGING_SUMMARY}
+          - **ABIs nativas (lib/):** ${ABIS}
+          - **Workflow Run:** ${RUN_URL}
+          - **GitHub Release (prerelease):** ${RELEASE_URL}
+          - **Download direto do APK:** ${DIRECT_APK_URL}
+          - **Checksum SHA-256:** ${DIRECT_SHA_URL}
+          - **Artefato Actions (backup):** \`VibeVerse-Android-Test-APK\` (retenção: 30 dias)
+          EOF
+
+          cat build-artifacts/android/build-report.md
+
+      - name: Upload Actions artifact (Method B backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeVerse-Android-Test-APK
+          path: |
+            build-artifacts/android/VibeVerse-Android-Test.apk
+            build-artifacts/android/VibeVerse-Android-Test.apk.sha256
+            build-artifacts/android/build-report.md
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish GitHub Release prerelease (Method A)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          RELEASE_TAG="${{ steps.stage.outputs.release_tag }}"
+          RUN_URL="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          cat > /tmp/release-notes.md <<EOF
+          ## VibeVerse — Android Test APK (Debug)
+
+          **Aviso importante:** Este é um **APK de teste (Debug)** assinado com certificado de depuração do Android. **Não** é uma versão de produção para Google Play Store.
+
+          - **Pacote:** \`com.vibeverse.camera\`
+          - **Versão:** \`1.0\` (\`versionCode 1\`)
+          - **Android mínimo:** Android 8.0 (\`minSdkVersion 26\`)
+          - **Compile/Target SDK:** \`36\`
+          - **Commit:** \`${{ github.sha }}\`
+          - **Tamanho:** ${{ steps.stage.outputs.apk_size_human }} (${{ steps.stage.outputs.apk_bytes }} bytes)
+          - **SHA-256:** \`${{ steps.stage.outputs.sha256 }}\`
+          - **Execução do workflow:** ${RUN_URL}
+
+          ### Como instalar no Android
+          1. Baixe \`VibeVerse-Android-Test.apk\` diretamente desta release.
+          2. No celular, abra o arquivo baixado. Se o Android solicitar, autorize **"Instalar apps desconhecidos"** para o navegador ou gerenciador de arquivos.
+          3. Se já existir uma versão anterior do VibeVerse instalada com **assinatura diferente**, o Android pode recusar a atualização — **faça backup das suas fotos antes de desinstalar** a versão antiga, pois desinstalar apaga os dados locais do app.
+          4. Ao abrir o app, conceda as permissões de **Câmera** e **Microfone** (e mídia/galeria, se solicitado).
+
+          > Os recursos de Câmera, Efeitos/Lentes AR, Three.js 3D PBR, Local Photo Intelligence e Calibração Facial Local funcionam 100% no dispositivo, sem necessidade de chave de API Gemini.
+          EOF
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" \
+              build-artifacts/android/VibeVerse-Android-Test.apk \
+              build-artifacts/android/VibeVerse-Android-Test.apk.sha256 \
+              --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              build-artifacts/android/VibeVerse-Android-Test.apk \
+              build-artifacts/android/VibeVerse-Android-Test.apk.sha256 \
+              --title "VibeVerse Android Test APK (${RELEASE_TAG})" \
+              --notes-file /tmp/release-notes.md \
+              --prerelease
+          fi
+
+      - name: Write GitHub Step Summary
+        run: |
+          RELEASE_TAG="${{ steps.stage.outputs.release_tag }}"
+          RUN_URL="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          RELEASE_URL="https://github.com/${{ github.repository }}/releases/tag/${RELEASE_TAG}"
+          DIRECT_APK_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/VibeVerse-Android-Test.apk"
+          {
+            echo "## VibeVerse Android Test APK — Pronto para Download"
+            echo ""
+            echo "- **Download direto do APK:** [${DIRECT_APK_URL}](${DIRECT_APK_URL})"
+            echo "- **Página da Release (prerelease):** [${RELEASE_URL}](${RELEASE_URL})"
+            echo "- **Artefato Actions (backup):** \`VibeVerse-Android-Test-APK\` em [Execução #${{ github.run_number }}](${RUN_URL})"
+            echo "- **Tamanho:** ${{ steps.stage.outputs.apk_size_human }} (\`${{ steps.stage.outputs.apk_bytes }}\` bytes)"
+            echo "- **SHA-256:** \`${{ steps.stage.outputs.sha256 }}\`"
+            echo ""
+            echo "> **Nota:** APK Debug para testes. A visibilidade do repositório **não** foi alterada."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -359,6 +359,305 @@ export function drawOpticalOverlays(
         ctx.arc(sx * width, sy * height, 0.8 + (i % 3) * 0.65, 0, Math.PI * 2);
         ctx.fill();
       }
+    } else if (effect.renderKind === 'vhs-tape') {
+      // Soft green/amber magnetic tint + scan lines + tracking bar
+      ctx.fillStyle = `rgba(38, 62, 48, ${0.14 * eAmt})`;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.22 * eAmt})`;
+      const step = Math.max(3, Math.round(height / 140));
+      for (let y = 0; y < height; y += step * 2) {
+        ctx.fillRect(0, y, width, 1);
+      }
+      const barY = ((timeSeconds * 0.18) % 1) * height;
+      ctx.fillStyle = `rgba(240, 246, 255, ${0.16 * eAmt})`;
+      ctx.fillRect(0, barY, width, Math.max(4, height * 0.018));
+      // Warm tracking edge bleed
+      ctx.strokeStyle = `rgba(255, 86, 120, ${0.28 * eAmt})`;
+      ctx.lineWidth = Math.max(2, width * 0.008);
+      ctx.strokeRect(2, 2, width - 4, height - 4);
+    } else if (effect.renderKind === 'rgb-split') {
+      ctx.globalCompositeOperation = 'screen';
+      const shift = Math.max(4, width * 0.016 * eAmt);
+      ctx.fillStyle = `rgba(255, 50, 80, ${0.16 * eAmt})`;
+      ctx.fillRect(-shift, 0, shift * 1.4, height);
+      ctx.fillStyle = `rgba(40, 235, 255, ${0.16 * eAmt})`;
+      ctx.fillRect(width - shift * 0.4, 0, shift * 1.4, height);
+      ctx.strokeStyle = `rgba(255, 70, 90, ${0.38 * eAmt})`;
+      ctx.lineWidth = shift * 0.45;
+      ctx.strokeRect(shift * 0.4, 0, width - shift * 0.8, height);
+      ctx.strokeStyle = `rgba(0, 240, 255, ${0.38 * eAmt})`;
+      ctx.strokeRect(0, 0, width, height);
+    } else if (effect.renderKind === 'glitch-shift') {
+      ctx.globalCompositeOperation = 'screen';
+      const bands = 6;
+      for (let i = 0; i < bands; i++) {
+        const seed = Math.floor(timeSeconds * 8) * 17.3 + i * 31.7;
+        const y = (((Math.sin(seed) * 43758.5453) % 1 + 1) % 1) * height;
+        const bh = Math.max(4, height * (0.012 + (i % 3) * 0.014));
+        const shiftX = (Math.cos(seed * 1.7) * width * 0.06) * eAmt;
+        ctx.fillStyle = i % 2 === 0
+          ? `rgba(0, 245, 255, ${0.24 * eAmt})`
+          : `rgba(255, 52, 128, ${0.24 * eAmt})`;
+        ctx.fillRect(shiftX, y, width, bh);
+      }
+    } else if (effect.renderKind === 'motion-trails') {
+      ctx.globalCompositeOperation = 'screen';
+      const dx = Math.sin(timeSeconds * 2.4) * width * 0.025 * eAmt;
+      const g = ctx.createLinearGradient(0, 0, width, height);
+      g.addColorStop(0, `rgba(180, 220, 255, ${0.18 * eAmt})`);
+      g.addColorStop(0.5, 'rgba(0,0,0,0)');
+      g.addColorStop(1, `rgba(255, 200, 235, ${0.16 * eAmt})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(dx, 0, width, height);
+      ctx.strokeStyle = `rgba(240, 245, 255, ${0.18 * eAmt})`;
+      ctx.lineWidth = Math.max(2, width * 0.01 * eAmt);
+      ctx.strokeRect(dx * 0.5, 0, width, height);
+    } else if (effect.renderKind === 'scan-lines') {
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.26 * eAmt})`;
+      const step = Math.max(2, Math.round(height / 180));
+      for (let y = 0; y < height; y += step * 2) {
+        ctx.fillRect(0, y, width, step * 0.85);
+      }
+    } else if (effect.renderKind === 'neon-glow') {
+      ctx.globalCompositeOperation = 'screen';
+      const leftGlow = ctx.createRadialGradient(0, height * 0.45, 0, 0, height * 0.45, width * 0.72);
+      leftGlow.addColorStop(0, `rgba(0, 242, 255, ${0.38 * eAmt})`);
+      leftGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = leftGlow;
+      ctx.fillRect(0, 0, width, height);
+      const rightGlow = ctx.createRadialGradient(width, height * 0.55, 0, width, height * 0.55, width * 0.72);
+      rightGlow.addColorStop(0, `rgba(255, 58, 178, ${0.38 * eAmt})`);
+      rightGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = rightGlow;
+      ctx.fillRect(0, 0, width, height);
+    } else if (effect.renderKind === 'floating-golden-particles') {
+      ctx.globalCompositeOperation = 'screen';
+      const count = 34;
+      for (let i = 0; i < count; i++) {
+        const seed = i * 17.31;
+        const px = (((Math.sin(seed * 12.98) * 43758.5) % 1 + 1) % 1 + Math.sin(timeSeconds * 0.45 + seed) * 0.035) * width;
+        const py = ((((Math.cos(seed * 78.23) * 12345.6) % 1 + 1) % 1) - (timeSeconds * (0.04 + (i % 5) * 0.012)) % 1 + 2) % 1 * height;
+        const r = Math.max(1.5, Math.min(width, height) * (0.004 + (i % 4) * 0.0038));
+        const twinkle = 0.5 + 0.5 * Math.sin(timeSeconds * 2.5 + seed);
+        const g = ctx.createRadialGradient(px, py, 0, px, py, r * 3.2);
+        g.addColorStop(0, `rgba(255, 232, 165, ${0.88 * eAmt * twinkle})`);
+        g.addColorStop(0.45, `rgba(245, 190, 82, ${0.42 * eAmt * twinkle})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, py, r * 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (effect.renderKind === 'realistic-snowfall') {
+      const count = 52;
+      for (let i = 0; i < count; i++) {
+        const depth = (i % 3) + 1;
+        const speed = 0.06 + depth * 0.038;
+        const sx = ((((Math.sin(i * 41.7) * 43758.5) % 1 + 1) % 1) + Math.sin(timeSeconds * 0.9 + i * 0.7) * 0.025 + 1) % 1;
+        const sy = ((((Math.cos(i * 19.3) * 12345.6) % 1 + 1) % 1) + timeSeconds * speed) % 1;
+        const r = Math.max(1.2, Math.min(width, height) * (0.002 + depth * 0.0022));
+        const g = ctx.createRadialGradient(sx * width, sy * height, 0, sx * width, sy * height, r * 1.9);
+        g.addColorStop(0, `rgba(255, 255, 255, ${(0.45 + depth * 0.16) * eAmt})`);
+        g.addColorStop(1, 'rgba(220, 238, 255, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(sx * width, sy * height, r * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (effect.renderKind === 'firefly-aura') {
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 20; i++) {
+        const a = timeSeconds * (0.28 + (i % 5) * 0.07) + i * 1.9;
+        const rad = 0.18 + ((i * 37) % 32) / 100;
+        const px = width * (0.5 + Math.cos(a) * rad * 1.25);
+        const py = height * (0.5 + Math.sin(a * 1.3 + i) * rad);
+        const pulse = Math.pow(0.5 + 0.5 * Math.sin(timeSeconds * 3.1 + i * 2.1), 2);
+        const r = Math.max(4, Math.min(width, height) * (0.01 + (i % 3) * 0.006));
+        const g = ctx.createRadialGradient(px, py, 0, px, py, r * 2.8);
+        g.addColorStop(0, `rgba(255, 245, 168, ${0.95 * eAmt * pulse})`);
+        g.addColorStop(0.4, `rgba(182, 230, 82, ${0.42 * eAmt * pulse})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, py, r * 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (effect.renderKind === 'floating-crystal-particles') {
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 22; i++) {
+        const px = (((Math.sin(i * 29.1) * 43758.5) % 1 + 1) % 1) * width;
+        const py = ((((Math.cos(i * 11.7) * 12345.6) % 1 + 1) % 1) - (timeSeconds * 0.05) % 1 + 2) % 1 * height;
+        const sz = Math.max(4, Math.min(width, height) * (0.01 + (i % 4) * 0.005));
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(timeSeconds * (i % 2 === 0 ? 0.7 : -0.7) + i);
+        ctx.fillStyle = `rgba(215, 242, 255, ${0.42 * eAmt})`;
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.78 * eAmt})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -sz);
+        ctx.lineTo(sz * 0.68, 0);
+        ctx.lineTo(0, sz);
+        ctx.lineTo(-sz * 0.68, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (effect.renderKind === 'neon-face-aura') {
+      ctx.globalCompositeOperation = 'screen';
+      const pulse = 0.88 + 0.12 * Math.sin(timeSeconds * 2.6);
+      const rOuter = Math.min(width, height) * 0.44 * pulse;
+      const halo = ctx.createRadialGradient(width * 0.5, height * 0.44, rOuter * 0.35, width * 0.5, height * 0.44, rOuter * 1.25);
+      halo.addColorStop(0, 'rgba(0,0,0,0)');
+      halo.addColorStop(0.55, `rgba(0, 238, 255, ${0.28 * eAmt})`);
+      halo.addColorStop(0.8, `rgba(255, 48, 178, ${0.32 * eAmt})`);
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = `rgba(120, 250, 255, ${0.48 * eAmt})`;
+      ctx.lineWidth = Math.max(2, Math.min(width, height) * 0.006);
+      ctx.beginPath();
+      ctx.ellipse(width * 0.5, height * 0.44, rOuter * 0.72, rOuter * 0.92, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (effect.renderKind === 'celestial-light-rays') {
+      ctx.globalCompositeOperation = 'screen';
+      ctx.save();
+      ctx.translate(width * 0.15, -height * 0.1);
+      for (let i = 0; i < 6; i++) {
+        const ang = 0.35 + i * 0.14 + Math.sin(timeSeconds * 0.4 + i) * 0.03;
+        ctx.save();
+        ctx.rotate(ang);
+        const rayW = width * (0.06 + (i % 3) * 0.03);
+        const rayGrad = ctx.createLinearGradient(0, 0, 0, Math.max(width, height) * 1.45);
+        rayGrad.addColorStop(0, `rgba(255, 244, 212, ${0.26 * eAmt})`);
+        rayGrad.addColorStop(0.55, `rgba(255, 224, 175, ${0.09 * eAmt})`);
+        rayGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rayGrad;
+        ctx.fillRect(-rayW / 2, 0, rayW, Math.max(width, height) * 1.45);
+        ctx.restore();
+      }
+      ctx.restore();
+    } else if (effect.renderKind === 'holographic-particles') {
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 28; i++) {
+        const hue = (timeSeconds * 65 + i * 27) % 360;
+        const px = (((Math.sin(i * 15.7) * 43758.5) % 1 + 1) % 1 + Math.sin(timeSeconds * 0.8 + i) * 0.04) * width;
+        const py = ((((Math.cos(i * 33.9) * 12345.6) % 1 + 1) % 1) - (timeSeconds * 0.055) % 1 + 2) % 1 * height;
+        const r = Math.max(2.5, Math.min(width, height) * (0.006 + (i % 4) * 0.004));
+        const g = ctx.createRadialGradient(px, py, 0, px, py, r * 2.5);
+        g.addColorStop(0, `hsla(${hue}, 95%, 82%, ${0.85 * eAmt})`);
+        g.addColorStop(0.5, `hsla(${(hue + 60) % 360}, 90%, 65%, ${0.32 * eAmt})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, py, r * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (effect.renderKind === 'floating-rose-petals') {
+      for (let i = 0; i < 18; i++) {
+        const sx = ((((Math.sin(i * 23.4) * 43758.5) % 1 + 1) % 1) + Math.sin(timeSeconds * 0.8 + i * 1.1) * 0.06 + 1) % 1;
+        const sy = ((((Math.cos(i * 9.8) * 12345.6) % 1 + 1) % 1) + timeSeconds * (0.07 + (i % 3) * 0.025)) % 1;
+        const size = Math.max(6, Math.min(width, height) * (0.016 + (i % 3) * 0.008));
+        ctx.save();
+        ctx.translate(sx * width, sy * height);
+        ctx.rotate(timeSeconds * 1.1 + i * 0.9);
+        ctx.scale(1, 0.45 + 0.45 * Math.abs(Math.sin(timeSeconds * 1.6 + i)));
+        const pg = ctx.createRadialGradient(-size * 0.2, -size * 0.2, 0, 0, 0, size);
+        pg.addColorStop(0, `rgba(255, 168, 192, ${0.88 * eAmt})`);
+        pg.addColorStop(1, `rgba(186, 48, 86, ${0.78 * eAmt})`);
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, size, size * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (effect.renderKind === 'butterfly-particle-trail') {
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 7; i++) {
+        const t = timeSeconds * (0.45 + (i % 3) * 0.14) + i * 1.25;
+        const bx = width * (0.5 + Math.sin(t) * 0.36);
+        const by = height * (0.45 + Math.cos(t * 0.7 + i) * 0.26);
+        const s = Math.max(7, Math.min(width, height) * 0.022);
+        const flap = 0.35 + Math.abs(Math.sin(timeSeconds * 8 + i)) * 0.65;
+        // Soft trail sparkles
+        for (let k = 1; k <= 3; k++) {
+          const tx = width * (0.5 + Math.sin(t - k * 0.15) * 0.36);
+          const ty = height * (0.45 + Math.cos((t - k * 0.15) * 0.7 + i) * 0.26);
+          ctx.fillStyle = `rgba(232, 195, 255, ${(0.5 - k * 0.12) * eAmt})`;
+          ctx.beginPath();
+          ctx.arc(tx, ty, s * (0.28 - k * 0.05), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(Math.cos(t) * 0.45);
+        ctx.fillStyle = i % 2 === 0 ? `rgba(222, 165, 255, ${0.88 * eAmt})` : `rgba(145, 224, 255, ${0.88 * eAmt})`;
+        for (const d of [-1, 1]) {
+          ctx.save();
+          ctx.scale(d * flap, 1);
+          ctx.beginPath();
+          ctx.ellipse(s * 0.45, -s * 0.15, s * 0.55, s * 0.34, -0.35, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+    } else if (effect.renderKind === 'sparkling-diamond-aura') {
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 18; i++) {
+        const px = (((Math.sin(i * 51.3) * 43758.5) % 1 + 1) % 1) * width;
+        const py = (((Math.cos(i * 27.9) * 12345.6) % 1 + 1) % 1) * height;
+        const twinkle = Math.pow(Math.max(0, Math.sin(timeSeconds * 3.4 + i * 1.7)), 3);
+        const r = Math.max(4, Math.min(width, height) * (0.014 + (i % 3) * 0.008) * (0.3 + twinkle * 0.85));
+        if (twinkle < 0.08) continue;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.fillStyle = `rgba(255, 255, 255, ${twinkle * 0.95 * eAmt})`;
+        ctx.beginPath();
+        for (let p = 0; p < 8; p++) {
+          const a = (p * Math.PI) / 4;
+          const rad = p % 2 === 0 ? r : r * 0.16;
+          if (p === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (effect.renderKind === 'rainbow-light-reflections') {
+      ctx.globalCompositeOperation = 'screen';
+      const shift = Math.sin(timeSeconds * 0.55) * width * 0.08;
+      const g = ctx.createLinearGradient(shift, height * 0.15, width + shift, height * 0.85);
+      g.addColorStop(0.0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.22, `rgba(255, 110, 145, ${0.22 * eAmt})`);
+      g.addColorStop(0.36, `rgba(255, 210, 95, ${0.2 * eAmt})`);
+      g.addColorStop(0.5, `rgba(115, 245, 185, ${0.18 * eAmt})`);
+      g.addColorStop(0.66, `rgba(105, 195, 255, ${0.22 * eAmt})`);
+      g.addColorStop(0.8, `rgba(185, 120, 255, ${0.2 * eAmt})`);
+      g.addColorStop(1.0, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+    } else if (effect.renderKind === 'cosmic-stardust') {
+      ctx.globalCompositeOperation = 'screen';
+      const neb = ctx.createRadialGradient(width * 0.72, height * 0.28, 0, width * 0.72, height * 0.28, Math.max(width, height) * 0.65);
+      neb.addColorStop(0, `rgba(128, 86, 255, ${0.28 * eAmt})`);
+      neb.addColorStop(0.45, `rgba(38, 128, 224, ${0.16 * eAmt})`);
+      neb.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = neb;
+      ctx.fillRect(0, 0, width, height);
+      for (let i = 0; i < 42; i++) {
+        const px = (((Math.sin(i * 19.3) * 43758.5) % 1 + 1) % 1) * width;
+        const py = (((Math.cos(i * 47.1) * 12345.6) % 1 + 1) % 1) * height;
+        const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(timeSeconds * 2.2 + i * 1.4));
+        const r = Math.max(0.9, Math.min(width, height) * (0.0018 + (i % 3) * 0.0012));
+        ctx.fillStyle = i % 5 === 0
+          ? `rgba(180, 228, 255, ${twinkle * eAmt})`
+          : `rgba(255, 244, 255, ${twinkle * eAmt})`;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }

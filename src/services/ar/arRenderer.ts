@@ -906,6 +906,460 @@ export function renderAREffectsOnCanvas(options: {
         }
       }
 
+      if (layer === 'heart-glasses') {
+        ctx.save();
+        ctx.translate(eyeCenter.x, eyeCenter.y - bounce * 0.25);
+        ctx.rotate(roll);
+        const hSize = eyeDist * 0.42;
+        const offset = eyeDist * 0.46;
+        for (const dir of [-1, 1]) {
+          ctx.save();
+          ctx.translate(dir * offset, hSize * 0.08);
+          ctx.fillStyle = 'rgba(232, 92, 134, 0.36)';
+          ctx.strokeStyle = '#FF8EB0';
+          ctx.lineWidth = Math.max(2.2, eyeDist * 0.05);
+          ctx.beginPath();
+          ctx.moveTo(0, hSize * 0.48);
+          ctx.bezierCurveTo(-hSize * 0.85, -hSize * 0.15, -hSize * 0.52, -hSize * 0.92, 0, -hSize * 0.36);
+          ctx.bezierCurveTo(hSize * 0.52, -hSize * 0.92, hSize * 0.85, -hSize * 0.15, 0, hSize * 0.48);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+          ctx.lineWidth = Math.max(1.2, eyeDist * 0.024);
+          ctx.beginPath();
+          ctx.arc(-hSize * 0.24, -hSize * 0.3, hSize * 0.14, Math.PI * 1.1, Math.PI * 1.6);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.strokeStyle = '#FF8EB0';
+        ctx.lineWidth = Math.max(2, eyeDist * 0.04);
+        ctx.beginPath();
+        ctx.moveTo(-offset * 0.38, -hSize * 0.06);
+        ctx.quadraticCurveTo(0, -hSize * 0.22, offset * 0.38, -hSize * 0.06);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (layer === 'butterfly-cheeks') {
+        const bSize = eyeDist * 0.22;
+        drawButterfly(
+          ctx,
+          leftCheek.x,
+          leftCheek.y - eyeDist * 0.06,
+          bSize,
+          roll - 0.28,
+          timeSeconds * 6.5,
+          '#E7A8D4'
+        );
+        drawButterfly(
+          ctx,
+          rightCheek.x,
+          rightCheek.y - eyeDist * 0.06,
+          bSize,
+          roll + 0.28,
+          timeSeconds * 6.5 + 0.9,
+          '#9AD4F5'
+        );
+      }
+
+      if (layer === 'star-freckles') {
+        const starPositions = [
+          { x: leftCheek.x - eyeDist * 0.08, y: leftCheek.y - eyeDist * 0.1, s: 0.085, c: '#F8E3A0' },
+          { x: leftCheek.x + eyeDist * 0.09, y: leftCheek.y - eyeDist * 0.18, s: 0.06, c: '#F0F1F3' },
+          { x: leftCheek.x + eyeDist * 0.02, y: leftCheek.y - eyeDist * 0.02, s: 0.052, c: '#FFD7E8' },
+          { x: nose.x - eyeDist * 0.07, y: nose.y - eyeDist * 0.12, s: 0.05, c: '#F8E3A0' },
+          { x: nose.x + eyeDist * 0.08, y: nose.y - eyeDist * 0.06, s: 0.048, c: '#F0F1F3' },
+          { x: rightCheek.x + eyeDist * 0.08, y: rightCheek.y - eyeDist * 0.1, s: 0.085, c: '#F8E3A0' },
+          { x: rightCheek.x - eyeDist * 0.09, y: rightCheek.y - eyeDist * 0.18, s: 0.06, c: '#F0F1F3' },
+          { x: rightCheek.x - eyeDist * 0.02, y: rightCheek.y - eyeDist * 0.02, s: 0.052, c: '#FFD7E8' },
+        ];
+        starPositions.forEach((sp, i) => {
+          const twinkle = 0.65 + 0.35 * Math.sin(timeSeconds * 3.2 + i * 1.4);
+          drawFourPointStar(ctx, sp.x, sp.y, eyeDist * sp.s * (0.9 + twinkle * 0.2), sp.c, twinkle * amt);
+        });
+      }
+
+      if (layer === 'rose-blush') {
+        const blushR = eyeDist * 0.38;
+        for (const pt of [leftCheek, rightCheek]) {
+          const g = ctx.createRadialGradient(pt.x, pt.y - eyeDist * 0.04, 0, pt.x, pt.y - eyeDist * 0.04, blushR);
+          g.addColorStop(0, `rgba(232, 108, 128, ${0.42 * amt})`);
+          g.addColorStop(0.55, `rgba(238, 134, 148, ${0.18 * amt})`);
+          g.addColorStop(1, 'rgba(238, 134, 148, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y - eyeDist * 0.04, blushR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const ng = ctx.createRadialGradient(nose.x, nose.y, 0, nose.x, nose.y, eyeDist * 0.2);
+        ng.addColorStop(0, `rgba(234, 118, 136, ${0.26 * amt})`);
+        ng.addColorStop(1, 'rgba(234, 118, 136, 0)');
+        ctx.fillStyle = ng;
+        ctx.beginPath();
+        ctx.arc(nose.x, nose.y, eyeDist * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (layer === 'lip-color') {
+        const lCorner = lm[61] ? p(lm[61]) : { x: mouthCenter.x - eyeDist * 0.28, y: mouthCenter.y };
+        const rCorner = lm[291] ? p(lm[291]) : { x: mouthCenter.x + eyeDist * 0.28, y: mouthCenter.y };
+        const upperMid = lm[0] ? p(lm[0]) : { x: mouthCenter.x, y: mouthCenter.y - eyeDist * 0.1 };
+        const lowerMid = lm[17] ? p(lm[17]) : { x: mouthCenter.x, y: mouthCenter.y + eyeDist * 0.12 };
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = `rgba(196, 62, 92, ${0.58 * amt})`;
+        ctx.beginPath();
+        ctx.moveTo(lCorner.x, lCorner.y);
+        ctx.quadraticCurveTo(upperMid.x, upperMid.y - eyeDist * 0.04, rCorner.x, rCorner.y);
+        ctx.quadraticCurveTo(lowerMid.x, lowerMid.y + eyeDist * 0.03, lCorner.x, lCorner.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.fillStyle = `rgba(255, 224, 232, ${0.26 * amt})`;
+        ctx.beginPath();
+        ctx.ellipse(mouthCenter.x, (mouthCenter.y + lowerMid.y) / 2, eyeDist * 0.16, eyeDist * 0.035, roll, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (layer === 'winged-eyeliner') {
+        ctx.save();
+        ctx.strokeStyle = `rgba(18, 16, 20, ${0.9 * amt})`;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = Math.max(2, eyeDist * 0.048);
+        const drawWing = (outer: { x: number; y: number }, inner: { x: number; y: number }, dir: number) => {
+          const midX = (outer.x + inner.x) / 2;
+          const midY = (outer.y + inner.y) / 2 - eyeDist * 0.06;
+          ctx.beginPath();
+          ctx.moveTo(inner.x, inner.y - eyeDist * 0.02);
+          ctx.quadraticCurveTo(midX, midY, outer.x, outer.y - eyeDist * 0.02);
+          ctx.lineTo(outer.x + dir * eyeDist * 0.16, outer.y - eyeDist * 0.11);
+          ctx.stroke();
+        };
+        const leftOuter = rawLeftEye.x < rawRightEye.x ? rawLeftEye : rawRightEye;
+        const rightOuter = rawLeftEye.x < rawRightEye.x ? rawRightEye : rawLeftEye;
+        const leftInner = lm[133] ? p(lm[133]) : { x: eyeCenter.x - eyeDist * 0.16, y: eyeCenter.y };
+        const rightInner = lm[362] ? p(lm[362]) : { x: eyeCenter.x + eyeDist * 0.16, y: eyeCenter.y };
+        drawWing(leftOuter, leftInner, -1);
+        drawWing(rightOuter, rightInner, 1);
+        ctx.restore();
+      }
+
+      if (layer === 'crystal-tiara') {
+        ctx.save();
+        ctx.translate(forehead.x, forehead.y - fH * 0.08 - bounce);
+        ctx.rotate(roll);
+        const tw = fW * 0.68;
+        const th = fH * 0.24;
+        ctx.strokeStyle = 'rgba(220, 238, 255, 0.92)';
+        ctx.lineWidth = Math.max(2, eyeDist * 0.036);
+        ctx.beginPath();
+        ctx.moveTo(-tw / 2, 0);
+        ctx.quadraticCurveTo(0, -th * 0.55, tw / 2, 0);
+        ctx.stroke();
+        const peaks = [
+          { x: -tw * 0.34, h: th * 0.48 },
+          { x: -tw * 0.17, h: th * 0.72 },
+          { x: 0, h: th * 1.05 },
+          { x: tw * 0.17, h: th * 0.72 },
+          { x: tw * 0.34, h: th * 0.48 },
+        ];
+        for (const pk of peaks) {
+          ctx.fillStyle = 'rgba(235, 246, 255, 0.85)';
+          ctx.beginPath();
+          ctx.moveTo(pk.x, -pk.h);
+          ctx.lineTo(pk.x + eyeDist * 0.08, -pk.h * 0.48);
+          ctx.lineTo(pk.x, 0);
+          ctx.lineTo(pk.x - eyeDist * 0.08, -pk.h * 0.48);
+          ctx.closePath();
+          ctx.fill();
+        }
+        drawFourPointStar(ctx, 0, -th * 1.08, eyeDist * 0.14, '#FFFFFF', 0.95 * amt);
+        ctx.restore();
+      }
+
+      if (layer === 'floating-hearts') {
+        const count = 6;
+        for (let i = 0; i < count; i++) {
+          const angle = timeSeconds * 0.75 + (i * Math.PI * 2) / count;
+          const hx = eyeCenter.x + Math.cos(angle) * fW * 0.64;
+          const hy = forehead.y + Math.sin(angle * 1.2) * fH * 0.28 - eyeDist * 0.2;
+          const pulse = 0.72 + 0.28 * Math.sin(timeSeconds * 3 + i * 1.3);
+          const color = i % 2 === 0 ? '#FF80AB' : '#FFD1DC';
+          drawHeart(ctx, hx, hy, eyeDist * 0.2 * pulse, color, 0.86 * amt);
+        }
+      }
+
+      if (layer === 'cyber-visor') {
+        ctx.save();
+        ctx.translate(eyeCenter.x, eyeCenter.y - bounce * 0.2);
+        ctx.rotate(roll);
+        const vw = fW * 0.92;
+        const vh = eyeDist * 0.42;
+        const grad = ctx.createLinearGradient(-vw / 2, -vh / 2, vw / 2, vh / 2);
+        grad.addColorStop(0, 'rgba(0, 229, 255, 0.56)');
+        grad.addColorStop(0.5, 'rgba(138, 79, 255, 0.48)');
+        grad.addColorStop(1, 'rgba(255, 64, 180, 0.56)');
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = 'rgba(170, 245, 255, 0.95)';
+        ctx.lineWidth = Math.max(2, eyeDist * 0.042);
+        ctx.beginPath();
+        ctx.moveTo(-vw / 2, -vh * 0.46);
+        ctx.lineTo(vw / 2, -vh * 0.46);
+        ctx.lineTo(vw * 0.44, vh * 0.34);
+        ctx.lineTo(vw * 0.14, vh * 0.46);
+        ctx.lineTo(0, vh * 0.12);
+        ctx.lineTo(-vw * 0.14, vh * 0.46);
+        ctx.lineTo(-vw * 0.44, vh * 0.34);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Horizontal neon reflection stripe
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = Math.max(1.2, eyeDist * 0.025);
+        ctx.beginPath();
+        ctx.moveTo(-vw * 0.42, -vh * 0.2);
+        ctx.lineTo(vw * 0.36, -vh * 0.2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (layer === 'graphic-face-paint') {
+        ctx.save();
+        ctx.strokeStyle = `rgba(240, 241, 243, ${0.9 * amt})`;
+        ctx.fillStyle = `rgba(240, 241, 243, ${0.85 * amt})`;
+        ctx.lineWidth = Math.max(2, eyeDist * 0.045);
+        for (const dir of [-1, 1]) {
+          const cx = dir < 0 ? leftCheek.x : rightCheek.x;
+          const cy = (dir < 0 ? leftCheek.y : rightCheek.y) - eyeDist * 0.04;
+          ctx.beginPath();
+          ctx.moveTo(cx - dir * eyeDist * 0.16, cy - eyeDist * 0.06);
+          ctx.lineTo(cx + dir * eyeDist * 0.22, cy - eyeDist * 0.12);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(cx - dir * eyeDist * 0.12, cy + eyeDist * 0.06);
+          ctx.lineTo(cx + dir * eyeDist * 0.18, cy + eyeDist * 0.01);
+          ctx.stroke();
+        }
+        // Crescent on forehead
+        ctx.translate(forehead.x, forehead.y + fH * 0.12);
+        ctx.rotate(roll);
+        ctx.beginPath();
+        ctx.arc(0, 0, eyeDist * 0.14, 0.2 * Math.PI, 1.8 * Math.PI);
+        ctx.arc(eyeDist * 0.05, 0, eyeDist * 0.11, 1.75 * Math.PI, 0.25 * Math.PI, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (layer === 'fantasy-fairy') {
+        ctx.save();
+        const flap = 0.85 + Math.sin(timeSeconds * 4.5) * 0.15;
+        for (const dir of [-1, 1]) {
+          const wx = dir < 0 ? leftTemple.x : rightTemple.x;
+          const wy = eyeCenter.y;
+          ctx.save();
+          ctx.translate(wx, wy);
+          ctx.rotate(roll + dir * 0.2);
+          ctx.scale(dir * flap, 1);
+          const wingGrad = ctx.createLinearGradient(0, -fH * 0.2, fW * 0.52, fH * 0.35);
+          wingGrad.addColorStop(0, 'rgba(205, 240, 255, 0.62)');
+          wingGrad.addColorStop(0.55, 'rgba(232, 195, 255, 0.42)');
+          wingGrad.addColorStop(1, 'rgba(255, 224, 240, 0.15)');
+          ctx.fillStyle = wingGrad;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.lineWidth = Math.max(1.5, eyeDist * 0.025);
+          ctx.beginPath();
+          ctx.ellipse(fW * 0.24, -fH * 0.16, fW * 0.28, fH * 0.15, -0.45, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(fW * 0.18, fH * 0.08, fW * 0.2, fH * 0.11, 0.35, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        drawFourPointStar(ctx, forehead.x - fW * 0.28, forehead.y + fH * 0.08, eyeDist * 0.11, '#FFFFFF', 0.9 * amt);
+        drawFourPointStar(ctx, forehead.x + fW * 0.3, forehead.y - fH * 0.04, eyeDist * 0.09, '#F3E5FF', 0.85 * amt);
+        ctx.restore();
+      }
+
+      // === PHASE 63844: 16 LANDMARK-MASKED BEAUTY / MAKEUP / SKIN LAYERS ===
+      const drawCheekBlush = (r: number, g: number, b: number, alpha: number, acrossNose = false, radiusMul = 0.4) => {
+        const blushR = eyeDist * radiusMul;
+        for (const pt of [leftCheek, rightCheek]) {
+          const gr = ctx.createRadialGradient(pt.x, pt.y - eyeDist * 0.04, 0, pt.x, pt.y - eyeDist * 0.04, blushR);
+          gr.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${alpha * amt})`);
+          gr.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, ${alpha * 0.4 * amt})`);
+          gr.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+          ctx.fillStyle = gr;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y - eyeDist * 0.04, blushR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (acrossNose) {
+          const ng = ctx.createRadialGradient(nose.x, nose.y - eyeDist * 0.04, 0, nose.x, nose.y - eyeDist * 0.04, eyeDist * 0.28);
+          ng.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${alpha * 0.65 * amt})`);
+          ng.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+          ctx.fillStyle = ng;
+          ctx.beginPath();
+          ctx.arc(nose.x, nose.y - eyeDist * 0.04, eyeDist * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      };
+
+      const drawLipColor = (r: number, g: number, b: number, alpha: number, gloss = 0.22) => {
+        const lCorner = lm[61] ? p(lm[61]) : { x: mouthCenter.x - eyeDist * 0.28, y: mouthCenter.y };
+        const rCorner = lm[291] ? p(lm[291]) : { x: mouthCenter.x + eyeDist * 0.28, y: mouthCenter.y };
+        const upperMid = lm[0] ? p(lm[0]) : { x: mouthCenter.x, y: mouthCenter.y - eyeDist * 0.1 };
+        const lowerMid = lm[17] ? p(lm[17]) : { x: mouthCenter.x, y: mouthCenter.y + eyeDist * 0.12 };
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha * amt})`;
+        ctx.beginPath();
+        ctx.moveTo(lCorner.x, lCorner.y);
+        ctx.quadraticCurveTo(upperMid.x, upperMid.y - eyeDist * 0.045, rCorner.x, rCorner.y);
+        ctx.quadraticCurveTo(lowerMid.x, lowerMid.y + eyeDist * 0.035, lCorner.x, lCorner.y);
+        ctx.closePath();
+        ctx.fill();
+        if (gloss > 0.02) {
+          ctx.globalCompositeOperation = 'screen';
+          ctx.fillStyle = `rgba(255, 240, 245, ${gloss * amt})`;
+          ctx.beginPath();
+          ctx.ellipse(mouthCenter.x, (mouthCenter.y + lowerMid.y) / 2, eyeDist * 0.17, eyeDist * 0.038, roll, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(mouthCenter.x - eyeDist * 0.05, upperMid.y + eyeDist * 0.01, eyeDist * 0.06, eyeDist * 0.016, roll, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      };
+
+      const drawHighlight = (alpha: number, warm = false) => {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const rgb = warm ? '255, 244, 218' : '255, 250, 246';
+        const spots = [
+          { x: leftCheek.x, y: leftCheek.y - eyeDist * 0.16, r: eyeDist * 0.24 },
+          { x: rightCheek.x, y: rightCheek.y - eyeDist * 0.16, r: eyeDist * 0.24 },
+          { x: nose.x, y: nose.y - eyeDist * 0.26, r: eyeDist * 0.14 },
+          { x: nose.x, y: nose.y - eyeDist * 0.02, r: eyeDist * 0.1 },
+          { x: forehead.x, y: forehead.y + fH * 0.1, r: eyeDist * 0.34 },
+        ];
+        for (const sp of spots) {
+          const gr = ctx.createRadialGradient(sp.x, sp.y, 0, sp.x, sp.y, sp.r);
+          gr.addColorStop(0, `rgba(${rgb}, ${alpha * amt})`);
+          gr.addColorStop(1, `rgba(${rgb}, 0)`);
+          ctx.fillStyle = gr;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      };
+
+      const drawEyeshadow = (r: number, g: number, b: number, alpha: number, shimmer = false) => {
+        ctx.save();
+        for (const eyePt of [rawLeftEye, rawRightEye]) {
+          const ew = eyeDist * 0.34;
+          const ey = eyePt.y - eyeDist * 0.09;
+          const gr = ctx.createRadialGradient(eyePt.x, ey, 0, eyePt.x, ey, ew);
+          gr.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${alpha * amt})`);
+          gr.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+          ctx.fillStyle = gr;
+          ctx.beginPath();
+          ctx.ellipse(eyePt.x, ey, ew, eyeDist * 0.16, roll, 0, Math.PI * 2);
+          ctx.fill();
+          if (shimmer) {
+            ctx.globalCompositeOperation = 'screen';
+            const sg = ctx.createRadialGradient(eyePt.x, ey + eyeDist * 0.02, 0, eyePt.x, ey + eyeDist * 0.02, eyeDist * 0.14);
+            sg.addColorStop(0, `rgba(255, 248, 224, ${0.52 * amt})`);
+            sg.addColorStop(1, 'rgba(255,248,224,0)');
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.arc(eyePt.x, ey + eyeDist * 0.02, eyeDist * 0.14, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+          }
+        }
+        ctx.restore();
+      };
+
+      if (layer === 'glass-skin-glow') {
+        drawHighlight(0.36, false);
+        drawCheekBlush(244, 178, 178, 0.16, false, 0.36);
+      } else if (layer === 'soft-dewy-makeup') {
+        drawHighlight(0.28, true);
+        drawCheekBlush(236, 134, 132, 0.28, false, 0.38);
+        drawLipColor(214, 110, 118, 0.42, 0.36);
+      } else if (layer === 'natural-peach-blush') {
+        drawCheekBlush(242, 148, 112, 0.38, true, 0.42);
+      } else if (layer === 'rose-pink-blush') {
+        drawCheekBlush(236, 116, 146, 0.4, false, 0.4);
+      } else if (layer === 'berry-blush') {
+        drawCheekBlush(168, 56, 98, 0.38, true, 0.42);
+      } else if (layer === 'soft-glam-makeup') {
+        drawEyeshadow(138, 92, 68, 0.45, true);
+        drawHighlight(0.3, true);
+        drawCheekBlush(212, 122, 112, 0.3, false, 0.38);
+        drawLipColor(178, 86, 88, 0.5, 0.24);
+      } else if (layer === 'korean-natural-makeup') {
+        drawCheekBlush(246, 146, 140, 0.32, true, 0.36);
+        drawHighlight(0.22, false);
+        drawLipColor(226, 92, 108, 0.44, 0.32);
+      } else if (layer === 'elegant-winged-eyeliner') {
+        ctx.save();
+        ctx.strokeStyle = `rgba(14, 14, 18, ${0.92 * amt})`;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = Math.max(1.8, eyeDist * 0.042);
+        const lOuter = rawLeftEye.x < rawRightEye.x ? rawLeftEye : rawRightEye;
+        const rOuter = rawLeftEye.x < rawRightEye.x ? rawRightEye : rawLeftEye;
+        const lInner = lm[133] ? p(lm[133]) : { x: eyeCenter.x - eyeDist * 0.16, y: eyeCenter.y };
+        const rInner = lm[362] ? p(lm[362]) : { x: eyeCenter.x + eyeDist * 0.16, y: eyeCenter.y };
+        for (const [outer, inner, dir] of [[lOuter, lInner, -1], [rOuter, rInner, 1]] as const) {
+          ctx.beginPath();
+          ctx.moveTo(inner.x, inner.y - eyeDist * 0.02);
+          ctx.quadraticCurveTo((outer.x + inner.x) / 2, (outer.y + inner.y) / 2 - eyeDist * 0.06, outer.x, outer.y - eyeDist * 0.02);
+          ctx.lineTo(outer.x + dir * eyeDist * 0.19, outer.y - eyeDist * 0.12);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (layer === 'smoky-eye-makeup') {
+        drawEyeshadow(38, 34, 44, 0.62, false);
+        drawLipColor(156, 88, 92, 0.32, 0.14);
+      } else if (layer === 'metallic-eye-makeup') {
+        drawEyeshadow(162, 138, 108, 0.42, true);
+        drawHighlight(0.28, true);
+      } else if (layer === 'natural-lip-tint') {
+        drawLipColor(218, 106, 118, 0.36, 0.18);
+      } else if (layer === 'glossy-lip-effect') {
+        drawLipColor(208, 86, 108, 0.42, 0.62);
+      } else if (layer === 'cherry-lip-color') {
+        drawLipColor(178, 22, 48, 0.64, 0.34);
+      } else if (layer === 'pearl-highlight') {
+        drawHighlight(0.46, false);
+      } else if (layer === 'star-freckle-makeup') {
+        ctx.save();
+        ctx.fillStyle = `rgba(148, 96, 68, ${0.42 * amt})`;
+        const frecklePts = [
+          [-0.22, 0.1], [-0.14, 0.14], [-0.08, 0.08], [0.09, 0.12], [0.16, 0.08], [0.24, 0.14],
+          [-0.18, 0.2], [0.18, 0.19], [-0.02, 0.1], [0.03, 0.13],
+        ];
+        for (const [fx, fy] of frecklePts) {
+          ctx.beginPath();
+          ctx.arc(nose.x + fx * eyeDist * 2.1, nose.y + (fy - 0.12) * eyeDist * 1.4, Math.max(1.2, eyeDist * 0.022), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        drawFourPointStar(ctx, leftCheek.x - eyeDist * 0.06, leftCheek.y - eyeDist * 0.08, eyeDist * 0.075, '#FFE9A8', 0.85 * amt);
+        drawFourPointStar(ctx, rightCheek.x + eyeDist * 0.06, rightCheek.y - eyeDist * 0.08, eyeDist * 0.075, '#FFE9A8', 0.85 * amt);
+        ctx.restore();
+      } else if (layer === 'soft-sun-kissed-makeup') {
+        drawCheekBlush(218, 120, 82, 0.36, true, 0.48);
+        drawHighlight(0.24, true);
+        drawLipColor(198, 108, 92, 0.32, 0.22);
+      }
+
       ctx.restore();
     }
   }

@@ -28,7 +28,15 @@ export class AndroidCameraXProvider implements CameraHardwareProvider {
   readonly kind = 'android-camerax' as const;
 
   getStatus(): HardwareProviderStatus {
-    const hasBridge = typeof window !== 'undefined' && Boolean(window.__VIBEVERSE_NATIVE_CAMERAX__);
+    const capPlugin =
+      typeof window !== 'undefined'
+        ? (window as unknown as {
+            Capacitor?: { Plugins?: { VibeVerseCamera?: unknown } };
+          }).Capacitor?.Plugins?.VibeVerseCamera
+        : undefined;
+    const hasBridge =
+      typeof window !== 'undefined' &&
+      Boolean(window.__VIBEVERSE_NATIVE_CAMERAX__ || capPlugin);
     return {
       kind: this.kind,
       available: hasBridge,

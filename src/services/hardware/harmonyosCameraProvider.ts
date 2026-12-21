@@ -32,14 +32,17 @@ export class HarmonyOSCameraProvider implements CameraHardwareProvider {
   readonly kind = 'harmonyos-camerakit' as const;
 
   getStatus(): HardwareProviderStatus {
+    const arkBridge =
+      typeof window !== 'undefined' ? window.VibeVerseHarmonyCameraBridge : undefined;
     const hasBridge =
-      typeof window !== 'undefined' && Boolean(window.__VIBEVERSE_NATIVE_HARMONY_CAMERAKIT__);
+      typeof window !== 'undefined' &&
+      Boolean(window.__VIBEVERSE_NATIVE_HARMONY_CAMERAKIT__ || arkBridge);
     return {
       kind: this.kind,
       available: hasBridge,
       reason: hasBridge
         ? undefined
-        : 'Requer plugin nativo ArkTS CameraKit + AVCodecKit (previsto para próxima fase). Usando fallback ArkWeb/Web na fundação.',
+        : 'Requer empacotamento nativo HarmonyOS NEXT (ArkTS CameraKit). Indisponível no navegador.',
       supportsPhysicalMultiCamera: hasBridge,
       supportsSensorArrayMetadata: hasBridge,
       supportsNativeHighResStill: hasBridge,

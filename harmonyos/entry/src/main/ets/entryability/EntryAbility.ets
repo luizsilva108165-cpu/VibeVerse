@@ -1,6 +1,7 @@
 import { UIAbility, Want, AbilityConstant } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { harmonyDeviceService } from '../bridge/VibeVerseBridge';
+import { harmonyCameraEngine } from '../bridge/VibeVerseCameraBridge';
 
 /**
  * Stage Model UIAbility entry point for VibeVerse on HarmonyOS NEXT (API 12+).
@@ -9,6 +10,7 @@ import { harmonyDeviceService } from '../bridge/VibeVerseBridge';
 export default class EntryAbility extends UIAbility {
   onCreate(_want: Want, _launchParam: AbilityConstant.LaunchParam): void {
     harmonyDeviceService.setContext(this.context);
+    harmonyCameraEngine.setContext(this.context);
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
@@ -17,6 +19,7 @@ export default class EntryAbility extends UIAbility {
       mainWindow.setWindowBackgroundColor('#08090B');
       mainWindow.setWindowLayoutFullScreen(true);
       harmonyDeviceService.updateWindowAvoidAreas(mainWindow);
+      harmonyCameraEngine.setMainWindow(mainWindow);
       mainWindow.on('avoidAreaChange', () => {
         harmonyDeviceService.updateWindowAvoidAreas(mainWindow);
       });
@@ -32,14 +35,14 @@ export default class EntryAbility extends UIAbility {
   }
 
   onWindowStageDestroy(): void {
-    // Window resources released cleanly by Stage Model lifecycle
+    harmonyCameraEngine.stopCamera();
   }
 
   onForeground(): void {
-    // Foreground lifecycle hook reserved for future native camera session resume
+    // Foreground resume handled cleanly by camera screen lifecycle
   }
 
   onBackground(): void {
-    // Background lifecycle hook reserved for future native camera session pause
+    harmonyCameraEngine.onBackground();
   }
 }

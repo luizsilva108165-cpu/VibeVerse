@@ -8,6 +8,7 @@ import {
   Film,
   Camera,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import type { MediaItem } from '../types';
 import { getFilterById } from '../data/filters';
@@ -21,6 +22,7 @@ interface GalleryViewProps {
   onToggleFavorite: (id: string) => void;
   onDelete: (id: string) => void;
   onEditInStudio: (item: MediaItem, url: string) => void;
+  onOpenAIStudio?: (item: MediaItem) => void;
   onOpenCamera: () => void;
 }
 
@@ -40,6 +42,7 @@ export function GalleryView({
   onToggleFavorite,
   onDelete,
   onEditInStudio,
+  onOpenAIStudio,
   onOpenCamera,
 }: GalleryViewProps) {
   const [filter, setFilter] = useState<GalleryFilter>('all');
@@ -295,6 +298,20 @@ export function GalleryView({
                   <SlidersHorizontal className="w-4 h-4" />
                   <span>Editar no Estúdio</span>
                 </button>
+
+                {selectedItem.type === 'photo' && onOpenAIStudio && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenAIStudio(selectedItem);
+                      setSelectedId(null);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl glass-button text-sm font-medium text-[#F0F1F3]"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Smart Editor</span>
+                  </button>
+                )}
 
                 <div className="grid grid-cols-3 gap-2">
                   <button

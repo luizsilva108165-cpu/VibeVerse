@@ -1,0 +1,1035 @@
+# VIBEVERSE — PHASE 63844 ADDENDUM B
+# PERSONALIZED FACE CALIBRATION, MULTI-VIEW FACIAL MAPPING & LOCAL FACE PROFILES
+
+## PROJECT MISSION
+
+Extend the VibeVerse Advanced AR Realism and Effects system with a personalized facial calibration architecture.
+
+The objective is to improve AR effect positioning, facial tracking precision, 3D accessory fitting and the overall quality of face-attached camera lenses.
+
+Introduce an intelligent onboarding calibration experience that runs when the application is opened for the first time.
+
+After an authorized calibration has been completed, the application may use a privacy-preserving local face calibration profile to recognize when the current face geometry is sufficiently similar to the previously calibrated profile.
+
+When a different person appears, the application must offer a new calibration through a small and dismissible popup.
+
+This system must be integrated with the existing:
+
+- VibeVerse camera.
+- MediaPipe.
+- Face Landmarker.
+- Facial landmark tracking.
+- Face transformation matrices where supported.
+- 3D AR rendering.
+- Effect registry.
+- Effect composer.
+- Existing camera lifecycle.
+- Android native camera.
+- iOS native camera.
+- HarmonyOS NEXT camera.
+
+Do not create a separate camera application.
+
+Do not replace the existing camera.
+
+Do not break the unified effects-and-capture control established in Phase 63843.
+
+Do not replace the 48+ effect catalog or the new 128+ effect expansion.
+
+This is an enhancement to the existing Phase 63844 implementation.
+
+IMPORTANT PRIVACY REQUIREMENT:
+
+Facial geometry and face calibration templates are sensitive biometric-related information.
+
+The system must be designed for explicitly consented, local, privacy-preserving camera personalization.
+
+It must never silently enroll a person.
+
+It must never automatically save a new person's face profile without their explicit agreement.
+
+It must not upload face images, landmarks, embeddings or calibration templates to any server.
+
+The feature must not be presented as security authentication or proof of identity.
+
+Its only purpose is improving camera tracking and AR effect personalization.
+
+---
+
+# PART 1 — FIRST-LAUNCH WELCOME EXPERIENCE
+
+Implement a dedicated first-launch onboarding experience for VibeVerse.
+
+When the application starts for the first time, display a welcome screen before entering the normal camera experience.
+
+### Welcome screen
+
+Display:
+
+"Bem-vindo ao VibeVerse!"
+
+Subtitle:
+
+"Prepare sua experiência com efeitos que se ajustam melhor ao seu rosto."
+
+Description:
+
+"Vamos realizar uma calibração facial rápida para compreender melhor as proporções, os movimentos e os principais pontos do seu rosto. Isso ajudará nossos efeitos AR a acompanhar você com mais precisão."
+
+Explain that:
+
+- Calibration happens locally on the device.
+- Camera frames are processed locally.
+- No face recording is uploaded.
+- No external AI service is required.
+- The user can remove their saved calibration profile.
+- Calibration improves effect positioning but does not guarantee perfect tracking.
+
+Provide two clear actions:
+
+PRIMARY:
+"Começar calibração"
+
+SECONDARY:
+"Agora não"
+
+The camera permission must be requested through the existing platform permission system when required.
+
+Do not activate the camera before authorization.
+
+The application must not prevent ordinary camera use if the person skips calibration.
+
+If calibration is skipped, continue using the standard generic face tracking system.
+
+The user must be able to start calibration later through Settings or the Effects Library.
+
+### First-launch persistence
+
+Store a first-launch onboarding state.
+
+Do not show the initial welcome screen on every application launch.
+
+Possible states:
+
+- NOT_STARTED.
+- INTRO_SHOWN.
+- CALIBRATION_IN_PROGRESS.
+- CALIBRATED.
+- SKIPPED.
+- RETRY_REQUIRED.
+
+If an onboarding session is interrupted, restore a suitable state without losing the existing application.
+
+Do not confuse application initialization with face profile identity verification.
+
+---
+
+# PART 2 — GUIDED FACIAL CALIBRATION EXPERIENCE
+
+Create a complete guided face calibration wizard.
+
+Suggested module:
+
+src/services/effects/calibration/
+
+- FaceCalibrationService.ts
+- FaceCalibrationSession.ts
+- FaceCalibrationController.ts
+- FaceCalibrationQuality.ts
+- FaceCalibrationCapture.ts
+- FaceGeometryEstimator.ts
+- FaceProfileMatcher.ts
+- FaceCalibrationProfile.ts
+- FaceCalibrationStorage.ts
+- FaceCalibrationPrivacy.ts
+- FaceCalibrationDiagnostics.ts
+
+Adapt to existing modules where equivalent functionality already exists.
+
+Do not create duplicate MediaPipe instances unnecessarily.
+
+### Visual presentation
+
+The calibration screen should show:
+
+- Live front camera preview.
+- Face outline.
+- Live facial landmark visualization.
+- Directional movement instructions.
+- Progress indicator.
+- Tracking confidence.
+- Lighting guidance.
+- Current calibration status.
+
+The visual design should be elegant, modern and consistent with VibeVerse.
+
+Use an original face-mapping visualization.
+
+The person should be able to see the tracking system following their head movement.
+
+Do not cover important facial regions with excessive interface decorations.
+
+### Calibration instructions
+
+Guide the person through these stages.
+
+STAGE 1 — FRONTAL POSITION
+
+Instruction:
+
+"Olhe diretamente para a câmera."
+
+Requirements:
+
+- Detect one primary face.
+- Confirm that the complete face is visible.
+- Collect stable frontal landmarks.
+- Measure initial face proportions.
+- Estimate the frontal pose.
+
+STAGE 2 — LEFT ROTATION
+
+Instruction:
+
+"Vire lentamente o rosto para a esquerda."
+
+Requirements:
+
+- Observe the changing facial contour.
+- Collect landmarks from different viewing angles.
+- Estimate head rotation.
+- Capture usable side information.
+- Avoid accepting unstable frames.
+
+STAGE 3 — RIGHT ROTATION
+
+Instruction:
+
+"Agora vire lentamente para a direita."
+
+Requirements:
+
+- Collect complementary facial geometry.
+- Observe both sides of the face.
+- Improve pose estimation.
+- Estimate left/right asymmetry where supported.
+
+STAGE 4 — UPWARD MOVEMENT
+
+Instruction:
+
+"Levante lentamente o rosto."
+
+Requirements:
+
+- Observe forehead and lower-face relationships.
+- Collect additional pose data.
+- Evaluate visibility and tracking quality.
+
+STAGE 5 — DOWNWARD MOVEMENT
+
+Instruction:
+
+"Abaixe lentamente o rosto."
+
+Requirements:
+
+- Observe chin and nose positioning.
+- Collect lower-angle observations.
+- Evaluate tracking stability.
+
+STAGE 6 — FINAL FRONTAL VERIFICATION
+
+Instruction:
+
+"Volte a olhar diretamente para a câmera."
+
+Requirements:
+
+- Verify that tracking returns to the initial frontal position.
+- Reassess facial landmarks.
+- Evaluate overall geometric consistency.
+- Generate the calibration quality report.
+
+### Adaptive calibration
+
+Do not use a rigid timer as the only completion criterion.
+
+Each stage must collect enough stable observations to meet its quality requirements.
+
+Use quality-based progression.
+
+The user should not need to remain in a pose unnecessarily after sufficient data has been collected.
+
+---
+
+# PART 3 — FACE TRACKING QUALITY REQUIREMENTS
+
+Every calibration stage must evaluate:
+
+- Face detection confidence.
+- Landmark confidence where available.
+- Face visibility.
+- Pose estimation.
+- Motion stability.
+- Frame sharpness.
+- Lighting conditions.
+- Face orientation.
+- Landmark consistency.
+- Face boundary visibility.
+
+Reject unusable frames.
+
+Do not use blurry or severely occluded observations to construct the final profile.
+
+Provide understandable Portuguese guidance.
+
+Examples:
+
+"Não conseguimos localizar seu rosto."
+
+"Melhore a iluminação."
+
+"Aproxime um pouco o rosto."
+
+"Afaste um pouco o rosto."
+
+"Mantenha o rosto dentro da área indicada."
+
+"Movimente a cabeça mais lentamente."
+
+"Precisamos visualizar melhor este lado do rosto."
+
+Do not force unnecessary retries when the required information has already been collected.
+
+---
+
+# PART 4 — PERSONALIZED 3D FACE GEOMETRY
+
+Create a personalized face calibration representation.
+
+Use the actual capabilities of the installed MediaPipe model.
+
+Where available, use:
+
+- Face landmarks.
+- Face transformation matrices.
+- Face pose.
+- Facial contours.
+- Landmark positions.
+- Face scale.
+- Eye distance.
+- Nose bridge position.
+- Nose position.
+- Cheek geometry.
+- Jawline.
+- Forehead.
+- Chin.
+- Other verified facial measurements.
+
+Collect observations from multiple head orientations.
+
+Use multi-view fitting to improve the personalized face-relative coordinate system.
+
+The objective is to build a stable personalized AR attachment profile.
+
+### Important technical limitation
+
+A normal single RGB front camera does not automatically generate an exact metric 3D reconstruction of the human face simply because the user turns their head.
+
+Do not falsely claim that the system performs photogrammetric scanning or produces an anatomically exact 3D face.
+
+Use a validated face mesh or morphable geometry approach.
+
+Combine multiple observations with a supported 3D face model where appropriate.
+
+If the device has a supported depth sensor and an appropriate API, evaluate whether depth information can improve calibration.
+
+If no depth information is available, create the best validated approximate 3D face-relative calibration using the actual tracking model.
+
+Clearly document accuracy limitations.
+
+The calibration must improve AR attachment, not promise perfect anatomical reconstruction.
+
+---
+
+# PART 5 — PERSONALIZED AR ANCHOR MAP
+
+Generate a personalized anchor configuration for effects.
+
+Create stable facial attachment references for:
+
+- Left eye.
+- Right eye.
+- Left eyebrow.
+- Right eyebrow.
+- Nose bridge.
+- Nose tip.
+- Left cheek.
+- Right cheek.
+- Mouth center.
+- Upper lip.
+- Lower lip.
+- Chin.
+- Forehead.
+- Head center.
+- Head contour.
+- Left and right temple regions where supported.
+
+Use the calibrated profile to improve the positioning of:
+
+- Glasses.
+- Sunglasses.
+- Eyeglasses.
+- Nose accessories.
+- Earrings.
+- Headbands.
+- Flower crowns.
+- Tiara.
+- Cat ears.
+- Bunny ears.
+- Fantasy accessories.
+- Makeup effects.
+- Facial decorations.
+
+Each effect must use the correct anchor definitions.
+
+Do not apply the same arbitrary offset to every accessory.
+
+Create reusable effect attachment profiles.
+
+Example:
+
+GLASSES:
+- Left eye anchor.
+- Right eye anchor.
+- Nose bridge anchor.
+- Face width.
+- Head rotation.
+
+FLOWER CROWN:
+- Forehead and head contour anchors.
+- Head height.
+- Head rotation.
+
+EARRINGS:
+- Ear-region anchors where available.
+- Face orientation.
+- Estimated side position.
+
+CAT EARS:
+- Head contour.
+- Top-of-head positioning.
+- Head rotation.
+- Scale.
+
+---
+
+# PART 6 — TRACKING AN EXISTING FACE PROFILE
+
+After an authorized calibration has completed, save an appropriate local calibration profile.
+
+On subsequent camera sessions:
+
+1. Initialize the camera normally.
+2. Start generic face tracking.
+3. Collect a small number of stable live observations.
+4. Compare the current face geometry with the saved local calibration profile.
+5. Determine whether the current face is sufficiently similar to an existing profile.
+6. Use the matching calibration when confidence is adequate.
+7. Otherwise, offer the new-face calibration interface.
+
+This comparison is intended solely for selecting an AR calibration profile.
+
+Do not identify or name a person.
+
+Do not claim that the application knows the person's real-world identity.
+
+Do not use the profile for authentication, access control, attendance monitoring or surveillance.
+
+### Match quality
+
+Implement a cautious comparison mechanism.
+
+Use verified geometric features and appropriate confidence thresholds.
+
+Consider:
+
+- Face proportions.
+- Eye distance.
+- Nose position.
+- Facial contour.
+- Head geometry.
+- Stable landmark ratios.
+- Pose normalization.
+- Tracking confidence.
+
+Normalize differences caused by:
+
+- Camera distance.
+- Head rotation.
+- Screen position.
+- Image scaling.
+- Front camera mirroring.
+- Lighting.
+
+Do not use a simple comparison of raw screen pixel coordinates.
+
+A face positioned farther away must not automatically be treated as another person.
+
+A person's head rotation must not automatically trigger a new profile.
+
+### Matching states
+
+Use:
+
+- MATCH_CONFIRMED.
+- MATCH_PROBABLE.
+- MATCH_UNCERTAIN.
+- DIFFERENT_PROFILE_SUSPECTED.
+- MULTIPLE_FACES.
+- FACE_NOT_DETECTED.
+
+Only prompt for a new calibration when there is sufficiently consistent evidence of a different face.
+
+Avoid false alarms caused by temporary tracking problems.
+
+Do not continuously open and close the prompt during live tracking.
+
+---
+
+# PART 7 — SECOND-PERSON DETECTION POPUP
+
+This is a mandatory interface behavior.
+
+After the initial onboarding has been completed or skipped, the application must remain in the normal camera experience.
+
+If the camera detects a different face from the saved calibration profile with adequate confidence, display a small popup.
+
+Portuguese text:
+
+Title:
+
+"Novo rosto detectado"
+
+Description:
+
+"Parece que outra pessoa está utilizando a câmera. Deseja realizar uma calibração facial para melhorar seus efeitos?"
+
+Primary action:
+
+"Calibrar meu rosto"
+
+Dismiss control:
+
+"×"
+
+### Popup behavior
+
+The popup must:
+
+- Use a compact modern design.
+- Use a subtle frosted-glass surface.
+- Appear above the normal camera controls.
+- Avoid covering the central shutter.
+- Avoid interrupting an active recording.
+- Avoid hiding the effects carousel.
+- Be dismissible through the X.
+- Remain absent during normal matching conditions.
+
+When the person taps the X:
+
+- Close the popup.
+- Continue generic face tracking.
+- Do not create a new profile.
+- Do not save face data from the new person.
+- Do not repeatedly reopen the popup during the same uninterrupted camera session.
+
+Provide an appropriate cooldown or dismissal state.
+
+The person must be able to reopen calibration manually.
+
+### When the user accepts
+
+When the user taps "Calibrar meu rosto":
+
+1. Explain local processing and profile storage.
+2. Obtain explicit consent.
+3. Start the calibration wizard.
+4. Collect new observations.
+5. Validate the new calibration.
+6. Offer to save the new profile.
+7. Save only after explicit confirmation.
+8. Return to the camera using the newly calibrated profile.
+
+Never silently overwrite another person's saved profile.
+
+---
+
+# PART 8 — MULTIPLE LOCAL CALIBRATION PROFILES
+
+Create support for multiple local calibration profiles.
+
+Each profile represents an AR personalization configuration, not a verified real-world identity.
+
+Each profile must have:
+
+- Internal randomly generated ID.
+- Optional user-selected nickname.
+- Calibration date.
+- Calibration quality score.
+- Geometry version.
+- Supported effect anchor definitions.
+- Tracking configuration.
+- Consent record.
+- Profile status.
+
+Do not infer or automatically generate names.
+
+Do not infer demographic characteristics.
+
+Do not infer ethnicity, age, gender or personal identity from facial geometry.
+
+A new profile must be created only after the individual explicitly agrees.
+
+The application must support:
+
+- Multiple saved profiles.
+- Selecting a calibration profile.
+- Updating an existing profile with permission.
+- Recalibrating.
+- Removing a profile.
+- Clearing all saved profiles.
+
+If no matching profile is found, use generic face tracking until the new person accepts calibration.
+
+Do not automatically associate every detected face with the first profile.
+
+---
+
+# PART 9 — BIOMETRIC PRIVACY AND LOCAL SECURITY
+
+This section is mandatory.
+
+Facial calibration templates must be treated as sensitive data.
+
+The system must be privacy-first.
+
+### Data minimization
+
+Do not permanently store raw face photographs.
+
+Do not store calibration videos.
+
+Do not save complete camera recordings from the calibration session.
+
+Do not upload raw face frames.
+
+Extract the necessary geometric calibration information in memory and discard the original temporary frames after processing.
+
+Store only the minimum local calibration information necessary for AR personalization.
+
+Even a facial geometry template must be treated as sensitive biometric-related information.
+
+### Secure storage
+
+Do not store raw calibration templates as ordinary unencrypted IndexedDB records.
+
+Inspect the existing local storage architecture.
+
+Implement a suitable native secure storage adapter using:
+
+Android:
+- Android Keystore-backed encryption.
+
+iOS:
+- Keychain-backed encryption.
+
+HarmonyOS NEXT:
+- Appropriate official secure storage and cryptographic facilities.
+
+Use platform-specific protection behind a shared TypeScript interface.
+
+If secure storage is unavailable:
+
+- Do not silently downgrade to unencrypted permanent biometric storage.
+- Use session-only calibration.
+- Explain the limitation.
+
+Protect encryption keys appropriately.
+
+Do not commit keys or secrets.
+
+### Network restrictions
+
+Strictly prohibit:
+
+- Uploading face templates.
+- Uploading face landmarks.
+- Uploading calibration frames.
+- Uploading face embeddings.
+- Sending biometric data to analytics.
+- Sending face data to crash logs.
+- Cloud synchronization of calibration profiles.
+
+Calibration must operate offline.
+
+The existing Local Photo Intelligence privacy requirements must remain intact.
+
+### Consent
+
+The calibration must have a clear and understandable consent step.
+
+A detected new person must never be enrolled automatically.
+
+Each person must actively choose to calibrate.
+
+If a user declines, the application must continue with generic tracking.
+
+Provide:
+
+- Profile deletion.
+- Full calibration reset.
+- Privacy explanation.
+- Clear indication that calibration is used only to improve AR effects.
+
+Implement applicable age-appropriate privacy safeguards and required parental consent where legally necessary, particularly for persistent facial profiles belonging to children.
+
+Do not implement persistent enrollment for a minor when the required consent and compliance requirements have not been satisfied.
+
+---
+
+# PART 10 — CALIBRATION QUALITY SCORING
+
+Create a calibration quality score.
+
+Evaluate:
+
+- Frontal observation quality.
+- Left rotation coverage.
+- Right rotation coverage.
+- Upward movement coverage.
+- Downward movement coverage.
+- Landmark consistency.
+- Face visibility.
+- Tracking confidence.
+- Pose coverage.
+- Geometric stability.
+
+Produce a result such as:
+
+EXCELLENT.
+GOOD.
+ACCEPTABLE.
+INCOMPLETE.
+FAILED.
+
+Use actual thresholds based on testing.
+
+Do not invent precision percentages without validated measurement.
+
+### Completion behavior
+
+If calibration is incomplete:
+
+Display:
+
+"Não conseguimos concluir o mapeamento facial."
+
+Explain the specific problem.
+
+Provide:
+
+"Tentar novamente"
+
+and:
+
+"Continuar sem calibração"
+
+Do not display vague errors without guidance.
+
+A successful calibration must be saved only after quality validation and explicit user confirmation.
+
+---
+
+# PART 11 — CONTINUOUS TRACKING IMPROVEMENT
+
+The calibration profile should improve actual rendering.
+
+Integrate it with:
+
+- FaceTrackingEffectService.
+- EffectAttachmentService where appropriate.
+- FaceOverlayRenderer.
+- 3D effect models.
+- Glasses fitting.
+- Headwear fitting.
+- Facial makeup.
+- Eye accessories.
+- Nose accessories.
+- Facial AR effects.
+
+The system must support personalized offsets and scale corrections.
+
+Avoid applying calibration twice.
+
+Avoid creating inconsistent transformations between MediaPipe and the 3D renderer.
+
+Keep coordinate systems documented.
+
+Maintain stable effect positioning during head movement.
+
+Use the same calibration information in preview, photo capture and supported video recording.
+
+The saved photograph must match the live preview as closely as possible.
+
+---
+
+# PART 12 — DEVICE PERFORMANCE AND CAMERA QUALITY
+
+Evaluate the influence of the active camera on calibration quality.
+
+Inspect:
+
+- Actual preview resolution.
+- Camera frame rate.
+- Focus stability.
+- Exposure.
+- Low-light performance.
+- Motion blur.
+- Native preview format.
+- Frame timestamps.
+- Face tracking input resolution.
+
+Do not assume that the highest available camera resolution always results in the best tracking.
+
+Choose an appropriate inference resolution.
+
+Keep rendering and capture performance separate from face inference resolution where appropriate.
+
+Reuse camera metadata where supported.
+
+Adapt inference frequency to device capabilities.
+
+Integrate with LOW, BALANCED, HIGH and FLAGSHIP performance profiles.
+
+Avoid reducing live camera responsiveness.
+
+---
+
+# PART 13 — CAMERA SESSION AND APPLICATION LIFECYCLE
+
+Ensure calibration is correctly integrated with camera lifecycle.
+
+When camera sessions stop:
+
+- Stop face inference.
+- Release unnecessary resources.
+- Clear temporary frame buffers.
+- Preserve consented saved profiles.
+- Clear incomplete session data.
+
+When the application returns:
+
+- Initialize camera normally.
+- Reuse a suitable local profile only after adequate live matching.
+- Fall back to generic tracking when no profile is suitable.
+
+Do not start calibration automatically whenever the application is reopened.
+
+The full welcome wizard must appear only during the initial onboarding unless the person explicitly requests recalibration.
+
+The new-person popup is a separate post-onboarding behavior.
+
+Do not confuse these two experiences.
+
+---
+
+# PART 14 — MULTIPLATFORM INTEGRATION
+
+Implement independently for:
+
+## Android
+
+- Kotlin.
+- CameraX/Camera2.
+- Existing Capacitor bridge.
+- MediaPipe.
+- Android Keystore.
+- Camera lifecycle.
+
+## iOS
+
+- Swift.
+- AVFoundation.
+- Existing Capacitor bridge.
+- MediaPipe.
+- iOS Keychain.
+- Camera lifecycle.
+
+## HarmonyOS NEXT
+
+- ArkTS.
+- ArkUI.
+- ArkWeb.
+- Existing HarmonyOS camera provider.
+- MediaPipe where compatible.
+- Official secure storage facilities.
+- Camera lifecycle.
+
+Use the existing shared React architecture.
+
+Do not assume that native secure storage APIs are identical.
+
+Use platform-specific adapters.
+
+Verify actual API availability in the installed SDK versions.
+
+Do not invent missing native APIs.
+
+---
+
+# PART 15 — TESTING AND VALIDATION
+
+Create a detailed calibration validation suite.
+
+Test:
+
+1. First-launch welcome.
+2. Consent acceptance.
+3. Consent rejection.
+4. Camera permission denial.
+5. Frontal detection.
+6. Left head movement.
+7. Right head movement.
+8. Upward movement.
+9. Downward movement.
+10. Final frontal verification.
+11. Incomplete calibration.
+12. Retry behavior.
+13. Profile saving.
+14. Profile loading.
+15. Profile matching.
+16. Different-face detection.
+17. False-positive prevention.
+18. Multiple faces.
+19. Unknown face popup.
+20. Popup dismissal using X.
+21. New-person calibration.
+22. Recalibration.
+23. Profile switching.
+24. Profile deletion.
+25. Secure storage.
+26. Offline operation.
+27. No network data leakage.
+28. Application restart.
+29. Camera lifecycle.
+30. Integration with 3D glasses.
+31. Integration with crowns.
+32. Integration with animal lenses.
+33. Integration with beauty effects.
+34. Integration with video recording.
+35. Platform-specific functionality.
+
+Test different:
+
+- Lighting conditions.
+- Face angles.
+- Camera distances.
+- Glasses.
+- Facial hair.
+- Hair styles.
+- Partial facial occlusion.
+- Camera resolutions.
+- Device performance profiles.
+
+Use consented test participants and appropriate test fixtures.
+
+Do not use real people's biometric data without explicit consent.
+
+Clearly separate automated test results from physical-device results.
+
+---
+
+# PART 16 — REQUIRED VALIDATION REPORT
+
+Create:
+
+VIBEVERSE_FACE_CALIBRATION_REPORT.md
+
+Include:
+
+1. Onboarding implementation.
+2. Calibration steps.
+3. Model outputs used.
+4. Landmark coverage.
+5. Geometry estimation.
+6. 3D limitations.
+7. Anchor map implementation.
+8. Local face profile architecture.
+9. Privacy safeguards.
+10. Secure storage implementation.
+11. Different-face detection.
+12. Popup implementation.
+13. Multi-profile support.
+14. AR improvements.
+15. Performance impact.
+16. Android status.
+17. iOS status.
+18. HarmonyOS status.
+19. Automated test results.
+20. Physical-device tests required.
+21. Remaining limitations.
+
+Generate a machine-readable calibration validation report.
+
+Do not mark biometric comparison as reliable identity recognition.
+
+Do not claim exact 3D facial reconstruction unless an actual validated depth or reconstruction system is used.
+
+---
+
+# FINAL DIRECTIVE
+
+Implement this entire personalized face calibration system as an extension of VibeVerse Phase 63844.
+
+The first application launch must show a welcome experience and offer guided facial calibration.
+
+The user must be guided to:
+
+- Look forward.
+- Turn left.
+- Turn right.
+- Look up.
+- Look down.
+- Return to the frontal position.
+
+Use these observations to improve the personalized AR face attachment geometry.
+
+Save a local calibration profile only after explicit consent.
+
+On subsequent camera sessions, use generic tracking first and compare sufficiently stable observations with saved local calibration profiles.
+
+When a distinctly different face is consistently detected, display the compact popup:
+
+"Novo rosto detectado"
+
+Offer:
+
+"Calibrar meu rosto"
+
+and a dismiss control:
+
+"×"
+
+If the person dismisses the popup, continue generic tracking without creating or saving a new profile.
+
+Keep every calibration operation local.
+
+Never silently store another person's face.
+
+Never upload biometric-related data.
+
+Preserve all existing camera, effects, capture, recording and editing features.
+
+The final objective is a personalized VibeVerse AR system in which three-dimensional accessories and effects fit each consenting user's face more naturally and remain stable during movement.

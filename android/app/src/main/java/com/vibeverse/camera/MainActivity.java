@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.view.KeyEvent;
 import android.webkit.WebSettings;
 import com.getcapacitor.BridgeActivity;
+import com.vibeverse.camera.camera.VibeVerseCameraPlugin;
 
 public class MainActivity extends BridgeActivity {
 
@@ -34,6 +35,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(VibeVerseDevicePlugin.class);
+        registerPlugin(VibeVerseCameraPlugin.class);
         super.onCreate(savedInstanceState);
         getWindow().getDecorView().setBackgroundColor(Color.parseColor("#08090B"));
         if (getBridge() != null && getBridge().getWebView() != null) {

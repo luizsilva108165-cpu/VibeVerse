@@ -1,0 +1,200 @@
+name: Build HarmonyOS NEXT (VibeVerse)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Build mode"
+        required: false
+        type: choice
+        options:
+          - debug
+          - release
+        default: debug
+      version_name:
+        description: "Version name"
+        required: false
+        type: string
+        default: "1.0.0"
+      build_number:
+        description: "Build number"
+        required: false
+        type: string
+        default: "1"
+  workflow_call:
+    inputs:
+      build_type:
+        required: false
+        type: string
+        default: "debug"
+      version_name:
+        required: false
+        type: string
+        default: "1.0.0"
+      build_number:
+        required: false
+        type: string
+        default: "1"
+    outputs:
+      status:
+        description: "HarmonyOS build status"
+        value: ${{ jobs.build-harmonyos.outputs.status }}
+      download_url:
+        description: "Actual artifact download URL"
+        value: ${{ jobs.build-harmonyos.outputs.download_url }}
+      artifact_name:
+        description: "Uploaded artifact name"
+        value: ${{ jobs.build-harmonyos.outputs.artifact_name }}
+
+permissions:
+  contents: read
+
+jobs:
+  build-harmonyos:
+    name: HarmonyOS NEXT HAP
+    # Configure repository variable HARMONYOS_RUNNER (e.g., self-hosted,harmonyos)
+    # when running on a machine with Huawei Command Line Tools / HarmonyOS SDK installed.
+    runs-on: ${{ vars.HARMONYOS_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    outputs:
+      status: ${{ steps.status_out.outputs.status }}
+      download_url: ${{ steps.status_out.outputs.download_url }}
+      artifact_name: ${{ steps.status_out.outputs.artifact_name }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run shared preparation and sync HarmonyOS rawfile/dist
+        env:
+          BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
+          APP_VERSION: ${{ inputs.version_name || '1.0.0' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '1' }}
+          SYNC_CAPACITOR: "false"
+        run: |
+          chmod +x scripts/prepare-build.sh scripts/verify-artifact.sh scripts/sync-harmonyos.sh
+          bash scripts/prepare-build.sh
+          test -f harmonyos/entry/src/main/rawfile/dist/index.html
+
+      - name: Probe official HarmonyOS SDK, Hvigor, and OHPM
+        id: probe_sdk
+        run: |
+          HAS_HVIGOR=false
+          HAS_OHPM=false
+          HAS_SDK=false
+
+          if [ -x "harmonyos/hvigorw" ] || command -v hvigorw >/dev/null 2>&1; then
+            HAS_HVIGOR=true
+          fi
+          if command -v ohpm >/dev/null 2>&1; then
+            HAS_OHPM=true
+          fi
+          if [ -n "${DEVECO_SDK_HOME:-}" ] && [ -d "${DEVECO_SDK_HOME:-}" ]; then
+            HAS_SDK=true
+          elif [ -n "${HOS_SDK_HOME:-}" ] && [ -d "${HOS_SDK_HOME:-}" ]; then
+            HAS_SDK=true
+          fi
+
+          if [ "$HAS_HVIGOR" = "true" ] && [ "$HAS_OHPM" = "true" ] && [ "$HAS_SDK" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "missing=hvigor:$HAS_HVIGOR,ohpm:$HAS_OHPM,sdk:$HAS_SDK" >> "$GITHUB_OUTPUT"
+            echo "::warning::HarmonyOS NEXT SDK/Hvigor/OHPM not installed on this runner. Configure a self-hosted runner with official Huawei Command Line Tools (HARMONYOS_RUNNER)."
+          fi
+
+      - name: Compile HarmonyOS HAP (official Hvigor)
+        id: hap_build
+        if: steps.probe_sdk.outputs.ready == 'true'
+        working-directory: harmonyos
+        env:
+          BUILD_MODE: ${{ inputs.build_type || 'debug' }}
+        run: |
+          ohpm install --all
+          if [ -x "./hvigorw" ]; then
+            HVIGOR="./hvigorw"
+          else
+            HVIGOR="hvigorw"
+          fi
+          "$HVIGOR" assembleHap --mode module -p product=default -p buildMode="$BUILD_MODE" --no-daemon
+
+          mkdir -p ../build-artifacts/harmonyos/"$BUILD_MODE"
+          HAP_SRC=$(find entry/build -name '*.hap' | head -n 1 || true)
+          if [ -z "$HAP_SRC" ] || [ ! -f "$HAP_SRC" ]; then
+            echo "ERROR: No .hap package produced." >&2
+            exit 1
+          fi
+          cp "$HAP_SRC" "../build-artifacts/harmonyos/$BUILD_MODE/VibeVerse-$BUILD_MODE.hap"
+          bash ../scripts/verify-artifact.sh hap "../build-artifacts/harmonyos/$BUILD_MODE/VibeVerse-$BUILD_MODE.hap" com.vibeverse.camera pending-check
+          echo "sha256=$(sha256sum "../build-artifacts/harmonyos/$BUILD_MODE/VibeVerse-$BUILD_MODE.hap" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          echo "bytes=$(wc -c < "../build-artifacts/harmonyos/$BUILD_MODE/VibeVerse-$BUILD_MODE.hap" | tr -d ' ')" >> "$GITHUB_OUTPUT"
+          echo "file=VibeVerse-$BUILD_MODE.hap" >> "$GITHUB_OUTPUT"
+
+      - name: Upload HarmonyOS HAP artifact
+        id: upload_hap
+        if: steps.hap_build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeVerse-HarmonyOS-HAP
+          path: build-artifacts/harmonyos/${{ inputs.build_type || 'debug' }}/*.hap
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Write HarmonyOS status manifest
+        id: status_out
+        if: always()
+        run: |
+          mkdir -p build-artifacts/reports
+          STATUS="BLOCKED"
+          FILE_NAME="HAP"
+          ART_NAME=""
+          DL_URL=""
+          SIG_STATUS="pending"
+          BLOCKER=""
+
+          if [ "${{ steps.upload_hap.outcome }}" = "success" ]; then
+            STATUS="SUCCESS"
+            FILE_NAME="${{ steps.hap_build.outputs.file }}"
+            ART_NAME="VibeVerse-HarmonyOS-HAP"
+            DL_URL="${{ steps.upload_hap.outputs.artifact-url }}"
+            SIG_STATUS="check-signing-config"
+          elif [ "${{ steps.probe_sdk.outputs.ready }}" != "true" ]; then
+            STATUS="BLOCKED"
+            BLOCKER="Official Huawei HarmonyOS SDK / DevEco Command Line Tools / Hvigor / OHPM missing on runner (${{ steps.probe_sdk.outputs.missing }}). Web assets synced cleanly to harmonyos/entry/src/main/rawfile/dist/."
+          else
+            STATUS="FAILED"
+            BLOCKER="Hvigor HAP build failed. Check workflow logs."
+          fi
+
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          echo "download_url=$DL_URL" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=$ART_NAME" >> "$GITHUB_OUTPUT"
+
+          cat > build-artifacts/reports/status-harmonyos.json <<EOF
+          {
+            "platform": "harmonyos",
+            "status": "$STATUS",
+            "packageType": "HAP",
+            "fileName": "$FILE_NAME",
+            "sizeBytes": ${{ steps.hap_build.outputs.bytes || 0 }},
+            "sha256": "${{ steps.hap_build.outputs.sha256 }}",
+            "signatureStatus": "$SIG_STATUS",
+            "artifactName": "$ART_NAME",
+            "downloadUrl": "$DL_URL",
+            "blocker": "$BLOCKER"
+          }
+          EOF
+
+      - name: Upload HarmonyOS report metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeVerse-Report-HarmonyOS
+          path: build-artifacts/reports/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -18,5 +18,6 @@ class VibeVerseBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(VibeVerseDevicePlugin())
+        bridge?.registerPluginInstance(VibeVerseCameraPlugin())
     }
 }

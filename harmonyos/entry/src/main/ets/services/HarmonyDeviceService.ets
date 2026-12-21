@@ -333,7 +333,7 @@ export class HarmonyDeviceService {
     try {
       const durationMs: number =
         style === 'heavy' ? 24 : style === 'medium' ? 16 : style === 'selection' ? 8 : 10;
-      vibrator.startVibration(
+      const maybePromise = vibrator.startVibration(
         {
           type: 'time',
           duration: durationMs,
@@ -343,6 +343,11 @@ export class HarmonyDeviceService {
           usage: 'touch',
         }
       );
+      if (maybePromise && typeof maybePromise.catch === 'function') {
+        maybePromise.catch(() => {
+          // Ignore asynchronous rejection if device motor or permission is unavailable
+        });
+      }
       return { triggered: true, supported: true };
     } catch {
       return {
@@ -366,8 +371,8 @@ export class HarmonyDeviceService {
       studioEditing: 'arkweb-hybrid',
       mediaImportExport: 'arkweb-hybrid',
       settings: 'shared-web',
-      nativeCameraEngine: 'planned-next-phase',
-      nativeMediaSave: 'planned-next-phase',
+      nativeCameraEngine: 'arkts-camerakit',
+      nativeMediaSave: 'arkts-file-cache',
       nativeAvCodecProbing: 'planned-next-phase',
       volumeButtonZoom: 'unsupported-on-arkweb',
       ringerModeDetection: 'unavailable-without-authorized-api',

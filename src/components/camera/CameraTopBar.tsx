@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Check,
   X,
+  Sun,
 } from 'lucide-react';
 import type {
   AspectRatioKey,
@@ -25,11 +26,13 @@ import { DEFAULT_TOP_BAR_CONTROLS } from '../../services/settingsService';
 
 interface CameraTopBarProps {
   visibleControls: CameraTopControlId[];
+  isFrontCamera: boolean;
   isVideoMode: boolean;
   isRecording: boolean;
   recordingDurationSec: number;
   isPaused: boolean;
   flashMode: FlashMode;
+  screenFlashMode: FlashMode;
   timerSeconds: TimerSeconds;
   aspectRatio: AspectRatioKey;
   exposure: number;
@@ -40,6 +43,7 @@ interface CameraTopBarProps {
   arStatusLabel?: string;
   arStatusTone?: 'ok' | 'loading' | 'error' | 'idle';
   onCycleFlash: () => void;
+  onCycleScreenFlash: () => void;
   onCycleTimer: () => void;
   onCycleAspect: () => void;
   onToggleGrid: () => void;
@@ -70,11 +74,13 @@ function formatDuration(sec: number): string {
 
 export function CameraTopBar({
   visibleControls,
+  isFrontCamera,
   isVideoMode,
   isRecording,
   recordingDurationSec,
   isPaused,
   flashMode,
+  screenFlashMode,
   timerSeconds,
   aspectRatio,
   exposure,
@@ -85,6 +91,7 @@ export function CameraTopBar({
   arStatusLabel,
   arStatusTone = 'idle',
   onCycleFlash,
+  onCycleScreenFlash,
   onCycleTimer,
   onCycleAspect,
   onToggleGrid,
@@ -109,9 +116,8 @@ export function CameraTopBar({
     return () => window.removeEventListener('mousedown', onOutside);
   }, [editorOpen]);
 
-  const effectiveControls = (visibleControls.length > 0
-    ? visibleControls
-    : DEFAULT_TOP_BAR_CONTROLS
+  const effectiveControls = (
+    visibleControls.length > 0 ? visibleControls : DEFAULT_TOP_BAR_CONTROLS
   ).filter((id) => {
     if (isVideoMode && id === 'timer') return false;
     return true;
@@ -139,28 +145,60 @@ export function CameraTopBar({
 
   const renderControlButton = (id: CameraTopControlId) => {
     const baseBtn =
-      'h-8 px-2.5 rounded-full flex items-center justify-center gap-1 text-[11px] font-medium transition-colors border active:scale-95';
-    const idle = 'bg-black/40 text-[#E6E8EC] border-white/12 hover:bg-white/12';
-    const active = 'bg-[#F0F1F3] text-[#08090B] border-[#F0F1F3]';
+      'min-w-[40px] h-10 px-2.5 rounded-full flex items-center justify-center gap-1.5 text-[11px] font-medium transition-all border active:scale-95 shrink-0';
+    const idle = 'bg-[#08090B]/55 backdrop-blur-xl text-[#E6E8EC] border-white/12 hover:bg-white/14';
+    const active = 'bg-[#F0F1F3] text-[#08090B] border-[#F0F1F3] shadow-sm';
 
     switch (id) {
-      case 'flash':
+      case 'flash': {
+        if (isFrontCamera) {
+          const isScreenActive = screenFlashMode !== 'off';
+          const modeLabel =
+            screenFlashMode === 'on'
+              ? 'Ativo'
+              : screenFlashMode === 'auto'
+                ? 'Auto'
+                : 'Desl.';
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={onCycleScreenFlash}
+              aria-label={`Flash de tela frontal: ${modeLabel}`}
+              title={`Flash de tela: ${modeLabel}`}
+              className={`${baseBtn} ${isScreenActive ? active : idle}`}
+            >
+              {isScreenActive ? (
+                <Sun className="w-4 h-4" strokeWidth={2} />
+              ) : (
+                <ZapOff className="w-4 h-4" strokeWidth={1.9} />
+              )}
+              <span className="text-[10px] font-semibold tracking-tight whitespace-nowrap">
+                {screenFlashMode === 'auto' ? 'TELA A' : screenFlashMode === 'on' ? 'TELA' : 'OFF'}
+              </span>
+            </button>
+          );
+        }
+
+        const isFlashActive = flashMode !== 'off';
         return (
           <button
             key={id}
             type="button"
             onClick={onCycleFlash}
-            aria-label={`Flash: ${flashMode}`}
-            className={`${baseBtn} ${flashMode !== 'off' ? active : idle}`}
+            aria-label={`Flash traseiro: ${flashMode}`}
+            title={`Flash traseiro: ${flashMode}`}
+            className={`${baseBtn} ${isFlashActive ? active : idle}`}
           >
             {flashMode === 'off' ? (
-              <ZapOff className="w-3.5 h-3.5" />
+              <ZapOff className="w-4 h-4" strokeWidth={1.9} />
             ) : (
-              <Zap className="w-3.5 h-3.5" />
+              <Zap className="w-4 h-4" strokeWidth={2} />
             )}
-            {flashMode === 'auto' && <span className="text-[10px]">A</span>}
+            {flashMode === 'auto' && <span className="text-[10px] font-semibold">A</span>}
           </button>
         );
+      }
       case 'timer':
         return (
           <button
@@ -170,8 +208,10 @@ export function CameraTopBar({
             aria-label="Temporizador"
             className={`${baseBtn} ${timerSeconds > 0 ? active : idle}`}
           >
-            <Timer className="w-3.5 h-3.5" />
-            {timerSeconds > 0 && <span className="font-mono text-[10px]">{timerSeconds}s</span>}
+            <Timer className="w-4 h-4" strokeWidth={1.9} />
+            {timerSeconds > 0 && (
+              <span className="font-mono text-[10px] font-semibold">{timerSeconds}s</span>
+            )}
           </button>
         );
       case 'exposure':
@@ -183,9 +223,9 @@ export function CameraTopBar({
             aria-label="Exposição"
             className={`${baseBtn} ${exposure !== 0 ? active : idle}`}
           >
-            <SunMedium className="w-3.5 h-3.5" />
+            <SunMedium className="w-4 h-4" strokeWidth={1.9} />
             {exposure !== 0 && (
-              <span className="font-mono text-[10px]">
+              <span className="font-mono text-[10px] font-semibold">
                 {exposure > 0 ? `+${exposure}` : exposure}
               </span>
             )}
@@ -200,8 +240,8 @@ export function CameraTopBar({
             aria-label="Proporção"
             className={`${baseBtn} ${idle}`}
           >
-            <Frame className="w-3.5 h-3.5" />
-            <span className="font-mono text-[10px]">{aspectRatio}</span>
+            <Frame className="w-4 h-4" strokeWidth={1.9} />
+            <span className="font-mono text-[10px] font-semibold">{aspectRatio}</span>
           </button>
         );
       case 'quality':
@@ -211,7 +251,7 @@ export function CameraTopBar({
             type="button"
             onClick={onOpenQuality}
             aria-label="Qualidade de captura"
-            className={`${baseBtn} ${idle} font-mono text-[10px]`}
+            className={`${baseBtn} ${idle} font-mono text-[10px] font-semibold`}
           >
             {qualityLabel}
           </button>
@@ -225,7 +265,7 @@ export function CameraTopBar({
             aria-label="Lentes AR"
             className={`${baseBtn} ${hasActiveAR ? active : idle}`}
           >
-            <ScanFace className="w-3.5 h-3.5" />
+            <ScanFace className="w-4 h-4" strokeWidth={1.9} />
           </button>
         );
       case 'effects':
@@ -237,7 +277,7 @@ export function CameraTopBar({
             aria-label="Filtros e efeitos"
             className={`${baseBtn} ${hasActiveEffect ? active : idle}`}
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="w-4 h-4" strokeWidth={1.9} />
           </button>
         );
       case 'grid':
@@ -249,7 +289,7 @@ export function CameraTopBar({
             aria-label="Grade"
             className={`${baseBtn} ${showGrid ? active : idle}`}
           >
-            <Grid3X3 className="w-3.5 h-3.5" />
+            <Grid3X3 className="w-4 h-4" strokeWidth={1.9} />
           </button>
         );
       default:
@@ -259,18 +299,18 @@ export function CameraTopBar({
 
   if (isRecording) {
     return (
-      <div className="relative z-30 flex items-center justify-center pt-2 px-4 pointer-events-none">
-        <div className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/70 border border-white/15">
+      <div className="relative z-30 flex items-center justify-center pt-2.5 px-4 pointer-events-none">
+        <div className="pointer-events-auto inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-rose-600/90 backdrop-blur-xl border border-white/20 shadow-lg">
           <span
             className={`w-2 h-2 rounded-full ${
-              isPaused ? 'bg-[#C4C8CE]' : 'bg-rose-500 animate-pulse'
+              isPaused ? 'bg-white/60' : 'bg-white animate-pulse'
             }`}
           />
-          <span className="font-mono text-xs font-semibold tabular-nums text-[#F0F1F3]">
+          <span className="font-mono text-xs font-semibold tabular-nums text-white tracking-wider">
             {formatDuration(recordingDurationSec)}
           </span>
           {isPaused && (
-            <span className="text-[10px] font-medium text-[#C4C8CE] uppercase tracking-wider">
+            <span className="text-[10px] font-semibold text-white/90 uppercase tracking-wider">
               Pausado
             </span>
           )}
@@ -282,10 +322,10 @@ export function CameraTopBar({
   return (
     <div
       ref={popoverRef}
-      className="relative z-30 flex items-center justify-between gap-2 px-3 sm:px-5 pt-2 pb-1"
+      className="relative z-30 flex items-center justify-between gap-2 px-3 sm:px-5 pt-2.5 pb-1.5"
     >
-      {/* Left compact control capsule */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-[calc(100%-90px)]">
+      {/* Left compact control strip */}
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-[calc(100%-96px)] py-0.5">
         {effectiveControls.map(renderControlButton)}
       </div>
 
@@ -295,12 +335,12 @@ export function CameraTopBar({
           <button
             type="button"
             onClick={onOpenARDiagnostics}
-            className={`h-8 px-2.5 rounded-full border text-[10px] font-medium flex items-center gap-1.5 transition-colors ${
+            className={`h-10 px-3 rounded-full border text-[10px] font-medium flex items-center gap-1.5 transition-colors backdrop-blur-xl ${
               arStatusTone === 'error'
-                ? 'bg-rose-950/75 text-rose-100 border-rose-400/35'
+                ? 'bg-rose-950/80 text-rose-100 border-rose-400/35'
                 : arStatusTone === 'ok'
-                  ? 'bg-black/50 text-[#F0F1F3] border-white/20'
-                  : 'bg-black/45 text-[#C4C8CE] border-white/12'
+                  ? 'bg-[#08090B]/60 text-[#F0F1F3] border-white/20'
+                  : 'bg-[#08090B]/55 text-[#C4C8CE] border-white/12'
             }`}
             title="Ver diagnóstico real de rastreamento AR"
           >
@@ -321,19 +361,19 @@ export function CameraTopBar({
           type="button"
           onClick={() => setEditorOpen((v) => !v)}
           aria-label="Personalizar barra superior"
-          className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors ${
+          className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all backdrop-blur-xl active:scale-95 ${
             editorOpen
               ? 'bg-[#F0F1F3] text-[#08090B] border-[#F0F1F3]'
-              : 'bg-black/40 text-[#E6E8EC] border-white/12 hover:bg-white/12'
+              : 'bg-[#08090B]/55 text-[#E6E8EC] border-white/12 hover:bg-white/14'
           }`}
         >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
+          <SlidersHorizontal className="w-4 h-4" strokeWidth={1.9} />
         </button>
       </div>
 
       {/* Customize Top Bar Popover */}
       {editorOpen && (
-        <div className="absolute right-3 top-12 w-72 rounded-2xl bg-[#111317]/95 border border-white/15 p-3.5 shadow-2xl z-50">
+        <div className="absolute right-3 top-14 w-72 rounded-2xl bg-[#111317]/95 backdrop-blur-2xl border border-white/15 p-3.5 shadow-2xl z-50">
           <div className="flex items-center justify-between mb-2.5">
             <p className="text-xs font-semibold text-[#F0F1F3]">Barra superior</p>
             <div className="flex items-center gap-1.5">
